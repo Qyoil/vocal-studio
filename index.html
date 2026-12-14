@@ -132,6 +132,7 @@
       <button id="stopBtn" disabled>■ 정지</button>
       <button id="loopBtn" class="adv">🔁 루프</button>
     </div>
+    <div id="recInfo" style="font-size:11px;color:var(--sub);margin:6px 0;word-break:break-all"></div>
     <div class="easyonly">
       <div id="chainHead"><button id="chainFx" title="누르면 효과 없이 내 원음만 들려요"></button><button id="chainReset" title="효과를 처음 상태로">↺ 처음처럼</button></div>
       <div id="chain"></div><div id="chainOpts"></div>
@@ -1447,6 +1448,8 @@
         stream = await navigator.mediaDevices.getUserMedia({ audio: baseAudio });
       }
       const micLabel = (stream.getAudioTracks()[0] && stream.getAudioTracks()[0].label) || '이름 모름';
+      { const st = (stream.getAudioTracks()[0] && stream.getAudioTracks()[0].getSettings && stream.getAudioTracks()[0].getSettings()) || {};
+        $('recInfo').textContent = `🔎 이번 녹음 정보 — 마이크: ${micLabel} · 마이크 샘플레이트: ${st.sampleRate || '알 수 없음'}Hz · 채널: ${st.channelCount || '?'} · 재생기 샘플레이트: ${c.sampleRate}Hz · 출력 지연: ${Math.round((c.outputLatency || 0) * 1000)}ms · 에코제거/잡음제거/자동볼륨: ${st.echoCancellation ? '켜짐' : '꺼짐'}/${st.noiseSuppression ? '켜짐' : '꺼짐'}/${st.autoGainControl ? '켜짐' : '꺼짐'}`; }
       refreshMics(false);
       chunks = [];
       recorder = await makeRecorder(c, stream);
