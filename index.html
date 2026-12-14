@@ -57,7 +57,7 @@
   .card h2.sh button { font-size:13px; padding:5px 10px; font-weight:400; }
   body.easy .adv { display:none !important; }
   body:not(.easy) .easyonly { display:none !important; }
-  #modeBtn { font-size:13px; padding:6px 12px; }
+  #modeBtn { font-size:13px; padding:6px 12px; white-space:nowrap; flex:none; }
   .head { cursor:pointer; }
   .head.act { background:#1f2430; box-shadow:inset 3px 0 0 var(--tc,#d65a7e); }
   .head input.tvol { width:100%; margin:0; height:14px; padding:0; }
@@ -65,6 +65,15 @@
   .toprow { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
   #easyHint:empty { display:none; }
   #easyHint { margin:0 0 8px; padding:10px 12px; border-radius:8px; background:#232833; border:1px solid #3a4150; font-size:15px; }
+  #chain { display:flex; justify-content:space-between; gap:4px; margin:12px 0 4px; }
+  #chain .slot { flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; background:none; border:none; padding:2px 0; min-width:0; }
+  #chain .ico { width:54px; height:54px; border-radius:50%; border:2px solid #4a5263; background:#1b1f27; display:flex; align-items:center; justify-content:center; font-size:23px; }
+  #chain .slot.sel .ico { border-color:var(--accent); box-shadow:0 0 0 3px rgba(255,90,122,.25); }
+  #chain .nm { font-size:12px; color:var(--sub); } #chain .vl { font-size:12px; color:#8ab4ff; font-weight:600; white-space:nowrap; }
+  #chainOpts { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 4px; min-height:0; }
+  #chainOpts:empty { display:none; }
+  #chainOpts button { padding:10px 14px; font-size:15px; }
+  #chainOpts button.on { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
   .presetbtns { display:flex; gap:8px; margin:6px 0 4px; }
   .presetbtns button { flex:1; padding:12px 6px; font-size:15px; }
   .presetbtns button.on { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
@@ -118,6 +127,7 @@
       <button id="stopBtn" disabled>■ 정지</button>
       <button id="loopBtn" class="adv">🔁 루프</button>
     </div>
+    <div class="easyonly"><div id="chain"></div><div id="chainOpts"></div></div>
     <div class="row microw" style="margin-top:8px;align-items:center;gap:8px;flex-wrap:wrap">
       <span style="font-size:13px">🎤 마이크</span>
       <select id="micSel" style="flex:1;min-width:140px;width:auto"><option value="">자동 (기기 기본)</option></select>
@@ -172,21 +182,20 @@
   </div>
 
   <div class="card">
-    <h2>③ 목소리 느낌 · 소리 크기</h2>
-    <div class="presetbtns easyonly"><button data-p="ballad">🌙 발라드</button><button data-p="pop">✨ 팝</button><button data-p="hiphop">🔥 힙합</button></div>
+    <h2>③ 소리 크기 · 위치 맞추기</h2>
     <select id="preset" class="adv">
       <option value="ballad">발라드 — 따뜻하고 길게 울리는 느낌</option>
       <option value="pop">팝 — 또렷하고 밝게</option>
       <option value="hiphop">힙합 — 가깝고 단단하게</option>
     </select>
-    <label>리버브(울림) <span class="val" id="revVal">50</span></label>
-    <input type="range" id="reverb" min="0" max="100" value="50">
-    <label>에코(메아리) <span class="val" id="dlyVal">0</span></label>
-    <input type="range" id="delayMix" min="0" max="100" value="0">
+    <label class="adv">리버브(울림) <span class="val" id="revVal">50</span></label>
+    <input class="adv" type="range" id="reverb" min="0" max="100" value="50">
+    <label class="adv">에코(메아리) <span class="val" id="dlyVal">0</span></label>
+    <input class="adv" type="range" id="delayMix" min="0" max="100" value="0">
     <div class="adv"><label>에코 간격</label>
     <select id="delayBeat"><option value="1">1박 (느리게)</option><option value="0.75" selected>3/4박 (점 8분음표, 기본)</option><option value="0.5">1/2박 (빠르게)</option></select></div>
-    <label>치찰음 줄이기 <span class="val" id="dsVal">0</span></label>
-    <input type="range" id="deess" min="0" max="100" value="0">
+    <label class="adv">치찰음 줄이기 <span class="val" id="dsVal">0</span></label>
+    <input class="adv" type="range" id="deess" min="0" max="100" value="0">
     <div class="adv">
     <label>저음 <span class="val" id="eqLVal">0</span> dB</label>
     <input type="range" id="eqL" min="-10" max="10" value="0" step="0.5">
@@ -636,7 +645,44 @@
     if (ai !== 0) switchTrack(0);
     cursor = 0; if (clips.length) { snap(); clips = []; selId = null; rebuildVocal(); }
   }, true);
-  setInterval(updateHint, 400);
+  // ── 효과 체인(쉬운 모드): 아이콘 5개를 누르면 그 효과의 선택지가 나옴 (아래 슬라이더·프리셋 값을 대신 바꿔 줌)
+  const SLOTS = [
+    { id: 'tone', ico: '🎙️', nm: '톤', opts: [['발라드', 'ballad'], ['팝', 'pop'], ['힙합', 'hiphop']], get: () => $('preset').value,
+      set: v => { $('preset').value = v; $('preset').dispatchEvent(new Event('change')); } },
+    { id: 'ds', ico: '🌬️', nm: '치찰음', opts: [['끔', 0], ['약하게', 40], ['세게', 85]], get: () => Number($('deess').value),
+      set: v => { $('deess').value = v; $('deess').dispatchEvent(new Event('input')); } },
+    { id: 'eq', ico: '🎚️', nm: 'EQ', opts: [['기본', '0,0,0'], ['맑게', '-1,0,4'], ['따뜻하게', '3,1,-2'], ['묵직하게', '5,-1,-1']], get: () => [$('eqL').value, $('eqM').value, $('eqH').value].map(Number).join(','),
+      set: v => { v.split(',').forEach((x, i) => { const el = $(['eqL', 'eqM', 'eqH'][i]); el.value = x; el.dispatchEvent(new Event('input')); }); } },
+    { id: 'echo', ico: '🔁', nm: '에코', opts: [['끔', 0], ['작게', 22], ['크게', 45]], get: () => Number($('delayMix').value),
+      set: v => { $('delayMix').value = v; $('delayMix').dispatchEvent(new Event('input')); } },
+    { id: 'verb', ico: '🏛️', nm: '울림', opts: [['끔', 0], ['약하게', 25], ['보통', 50], ['많이', 80]], get: () => Number($('reverb').value),
+      set: v => { $('reverb').value = v; $('reverb').dispatchEvent(new Event('input')); } },
+  ];
+  let chainSel = null;
+  const slotLabel = sl => { const cur = sl.get(), hit = sl.opts.find(o => o[1] === cur); return hit ? hit[0] : '직접'; };
+  function buildChain() {
+    const box = $('chain'); if (!box) return;
+    box.innerHTML = SLOTS.map(sl => `<button class="slot" data-id="${sl.id}"><span class="ico">${sl.ico}</span><span class="nm">${sl.nm}</span><span class="vl"></span></button>`).join('');
+    box.onclick = e => { const b = e.target.closest('.slot'); if (!b) return; chainSel = chainSel === b.dataset.id ? null : b.dataset.id; refreshChain(); };
+    $('chainOpts').onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      const sl = SLOTS.find(x => x.id === chainSel), o = sl.opts[Number(b.dataset.i)]; sl.set(o[1]); refreshChain();
+    };
+  }
+  function refreshChain() {
+    const box = $('chain'); if (!box) return;
+    box.querySelectorAll('.slot').forEach(b => {
+      const sl = SLOTS.find(x => x.id === b.dataset.id), v = b.querySelector('.vl'), t = slotLabel(sl);
+      if (v.textContent !== t) v.textContent = t; b.classList.toggle('sel', b.dataset.id === chainSel);
+    });
+    const sl = SLOTS.find(x => x.id === chainSel), oc = $('chainOpts'), key = sl ? sl.id + '|' + slotLabel(sl) : '';
+    if (oc.dataset.key !== key) {
+      oc.dataset.key = key;
+      oc.innerHTML = sl ? sl.opts.map((o, i) => `<button data-i="${i}" class="${o[1] === sl.get() ? 'on' : ''}">${o[0]}</button>`).join('') : '';
+    }
+  }
+  buildChain();
+  setInterval(updateHint, 400); setInterval(refreshChain, 500);
   let savedMode = 'easy'; try { savedMode = localStorage.getItem('vsMode') || 'easy'; } catch (e) {}
   setTimeout(() => setMode(savedMode !== 'adv'), 0);   // 아래쪽 변수들이 준비된 뒤에 실행
   // 전체화면: 스튜디오 카드가 화면을 가득 채움(폰은 가로 고정을 시도). 지원 안 하는 기기(아이폰 등)는 화면 안에서만 크게.
