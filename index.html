@@ -118,6 +118,11 @@
       <button id="stopBtn" disabled>■ 정지</button>
       <button id="loopBtn" class="adv">🔁 루프</button>
     </div>
+    <div class="row microw" style="margin-top:8px;align-items:center;gap:8px;flex-wrap:wrap">
+      <span style="font-size:13px">🎤 마이크</span>
+      <select id="micSel" style="flex:1;min-width:140px;width:auto"><option value="">자동 (기기 기본)</option></select>
+      <button id="micRefresh" style="padding:6px 10px;font-size:13px" title="마이크 목록을 불러와요 (처음엔 마이크 허용 창이 떠요)">목록 불러오기</button>
+    </div>
     <div class="row transport mini editrow adv">
       <button id="splitBtn" title="재생바 위치에서 목소리를 둘로 자르기 (T)">✂ 자르기</button>
       <button id="delBtn" title="선택한 목소리 조각 지우기 (Delete)">🗑 삭제</button>
@@ -1151,6 +1156,22 @@
     if (zoneOf(e) === 'back') loadBacking(fs[0]); else loadVocal(fs[0]);
   });
 
+  // 마이크 목록 (아이폰 등에서 "폰 내장 마이크"를 직접 골라 볼 수 있게)
+  async function refreshMics(ask) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) { status('이 주소에서는 마이크 목록을 볼 수 없어요 (https 주소에서만 돼요).'); return; }
+    try {
+      if (ask) { const t = await navigator.mediaDevices.getUserMedia({ audio: true }); t.getTracks().forEach(k => k.stop()); }   // 허용해야 마이크 이름이 보임
+      const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+      const sel = $('micSel'), cur = sel.value;
+      sel.innerHTML = '<option value="">자동 (기기 기본)</option>';
+      devs.forEach((d, i) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || ('마이크 ' + (i + 1)); sel.appendChild(o); });
+      if (devs.some(d => d.deviceId === cur)) sel.value = cur;
+      if (ask) status(devs.length ? `마이크 ${devs.length}개를 찾았어요. 목록에서 골라 녹음해 보세요.` : '마이크를 찾지 못했어요.');
+    } catch (e) { if (ask) status('마이크 목록을 불러오지 못했어요: ' + e.message); }
+  }
+  $('micRefresh').addEventListener('click', () => refreshMics(true));
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => refreshMics(false));
+
   // 2) 녹음
   $('recBtn').addEventListener('click', async () => {
     const btn = $('recBtn');
@@ -1174,9 +1195,17 @@
       stopAll();
       recFrom = (backing && cursor >= backing.duration - 0.5) ? 0 : cursor; if (recFrom !== cursor) { cursor = 0; }
       recAi = ai;   // 이 트랙에 녹음됨
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-      });
+      const baseAudio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+      const want = $('micSel').value;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: want ? { ...baseAudio, deviceId: { exact: want } } : baseAudio });
+      } catch (e1) {
+        if (!want) throw e1;
+        status('고른 마이크를 쓸 수 없어서 기본 마이크로 녹음해요.');   // 선택한 장치가 없어졌거나 기기가 허용하지 않는 경우
+        stream = await navigator.mediaDevices.getUserMedia({ audio: baseAudio });
+      }
+      const micLabel = (stream.getAudioTracks()[0] && stream.getAudioTracks()[0].label) || '이름 모름';
+      refreshMics(false);
       chunks = [];
       recorder = new MediaRecorder(stream);
       recorder.ondataavailable = ev => { if (ev.data.size) chunks.push(ev.data); };
@@ -1227,7 +1256,7 @@
         recorder.start(); recT0 = c.currentTime; live = []; liveActive = true; kick();
         if ($('metroOn').checked) startMetro(c, recT0, recFrom, null);
         btn.textContent = '■ 녹음 끝내기';
-        status(`녹음 중… ${fmtT(recFrom)} 부터 (반주가 끝나면 자동으로 멈춰요, ■ 녹음 끝내기로 멈출 수도 있어요)`);
+        status(`녹음 중… ${fmtT(recFrom)} 부터 · 쓰는 마이크: ${micLabel}`);
       };
       if (nCount) {
         const left = () => Math.max(0, Math.ceil((tStart - c.currentTime) / beat - 1e-6));
