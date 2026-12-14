@@ -140,7 +140,7 @@
     </div>
   </div>
 
-  <div class="card">
+  <div class="card adv">
     <h2>① 반주 고르기 <span class="val" style="font-weight:400">(직접 가진 파일만)</span></h2>
     <input type="file" id="backFile">
     <div class="warn">⚠️ 이어폰·헤드폰을 꼭 끼세요. 스피커로 틀면 반주가 마이크에 같이 녹음돼요.</div>
@@ -529,7 +529,7 @@
     const h = $('easyHint'); if (!h) return;
     const recording = liveActive || countTimer || (recorder && recorder.state === 'recording');
     h.innerHTML = recording ? '🎤 <b>녹음 중!</b> 끝나면 ■ 버튼을 눌러요. 반주가 끝나면 자동으로 멈춰요.'
-      : !backing ? '① <b>반주 파일</b>을 골라 주세요. (위 파란 줄을 터치하거나 아래 ① 칸에서 선택)'
+      : !backing ? '① 위의 <b>파란 "반주" 줄을 터치</b>해서 반주 파일을 골라 주세요. (컴퓨터는 파일을 끌어다 놓아도 돼요)'
       : !clips.length ? '② <b>이어폰을 끼고</b> 아래 <b>● 녹음</b>을 누르고 노래하세요. (4박 카운트 뒤에 시작해요)'
       : '③ <b>▶ 재생</b>으로 들어 보세요. 마음에 들면 ④ 저장! 별로면 <b>● 녹음</b>을 다시 누르면 처음부터 새로 녹음해요.';
   }
