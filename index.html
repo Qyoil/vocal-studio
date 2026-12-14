@@ -77,6 +77,8 @@
   .card.full canvas#studio { height:auto; align-self:stretch; }
   .card.full .warn, .card.full .metrorow .hidefull { display:none; }
   .card.full h2.sh { margin:0 0 6px; }
+  .fsexit { display:none; }
+  .card.full .fsexit { display:block; position:fixed; top:6px; right:8px; z-index:300; padding:6px 12px; font-size:13px; opacity:.9; background:#2a2f3a; }
   @media (max-height:520px) { .card.full { padding:6px 10px; } .card.full .transport button { padding:7px 6px; font-size:14px; } .card.full .transport.mini button { padding:5px 6px; font-size:13px; } .card.full .metrorow { margin-top:4px; } .card.full .studio-wrap { min-height:90px; } .card.full h2.sh { display:none; } }
   @media (max-width:520px) { .metrorow { gap:8px; } .metrorow button { padding:9px 10px; } main { padding-left:10px; padding-right:10px; } }
   .transport { margin-top:10px; }
@@ -98,6 +100,7 @@
   <div class="sub">반주 불러오기 → 녹음 → 프리셋 → 들어보기 → 내려받기. 모든 처리는 이 브라우저 안에서만 해요.</div>
 
   <div class="card" id="studioCard">
+    <button id="fsExit" class="fsexit" title="전체화면 나가기">✕ 나가기</button>
     <h2 class="sh">스튜디오 <button id="fsBtn" title="전체화면 (F)">⛶ 전체화면</button></h2>
     <div id="easyHint" class="easyonly"></div>
     <div class="studio-wrap">
@@ -644,6 +647,7 @@
     } catch (e) {}
   }
   $('fsBtn').addEventListener('click', toggleFull);
+  $('fsExit').addEventListener('click', toggleFull);
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && $('studioCard').classList.contains('full')) setFull(false); });
   window.addEventListener('orientationchange', () => { setTimeout(drawStudio, 200); });
 
@@ -930,14 +934,15 @@
       const dsLo = c.createBiquadFilter(); dsLo.type = 'lowpass'; dsLo.frequency.value = 5500; dsLo.Q.value = 0.5;
       const dsHi = c.createBiquadFilter(); dsHi.type = 'highpass'; dsHi.frequency.value = 5500; dsHi.Q.value = 0.5;
       const dsC = c.createDynamicsCompressor(); dsC.knee.value = 6; dsC.attack.value = 0.003; dsC.release.value = 0.08;
-      dsC.threshold.value = -14 - 26 * o.deess; dsC.ratio.value = 1 + 11 * o.deess;
+      dsC.threshold.value = -10 - 34 * o.deess; dsC.ratio.value = 1 + 19 * o.deess;
       const dsOut = c.createGain();
+      const dsSh = c.createBiquadFilter(); dsSh.type = 'highshelf'; dsSh.frequency.value = 6500; dsSh.gain.value = -6 * o.deess;   // 치찰음 대역을 조금 더 깎아 줌
       const comp = c.createDynamicsCompressor();
       comp.threshold.value = p.thr; comp.ratio.value = p.ratio; comp.knee.value = 12; comp.attack.value = 0.01; comp.release.value = 0.2;
       const vg = c.createGain(); vg.gain.value = o.vocVol;
       vbus.connect(hp).connect(pres).connect(air).connect(eqL).connect(eqM).connect(eqH);
       eqH.connect(dsLo).connect(dsOut); eqH.connect(dsHi).connect(dsC).connect(dsOut);
-      dsOut.connect(comp).connect(vg).connect(master);
+      dsOut.connect(dsSh).connect(comp).connect(vg).connect(master);
       // 에코: 박자(BPM)에 맞춘 간격으로 반복, 반복할수록 어두워지며 사라짐
       const dly = c.createDelay(2.5); dly.delayTime.value = Math.min(2.4, o.beatSec * o.delayBeat);
       const fb = c.createGain(); fb.gain.value = 0.38;
@@ -948,7 +953,7 @@
       const conv = c.createConvolver(); conv.buffer = makeImpulse(c, p.revSec, p.revDecay);
       const wet = c.createGain(); wet.gain.value = o.reverb * p.revMax * o.vocVol;
       comp.connect(conv).connect(wet).connect(master);
-      Object.assign(gr, { hp, pres, air, comp, vg, conv, wet, eqL, eqM, eqH, dsC, dly, dg, impKey: p.revSec + ':' + p.revDecay, c, tg: [] });   // 재생 중 값만 바꿀 수 있게 기억
+      Object.assign(gr, { hp, pres, air, comp, vg, conv, wet, eqL, eqM, eqH, dsC, dsSh, dly, dg, impKey: p.revSec + ':' + p.revDecay, c, tg: [] });   // 재생 중 값만 바꿀 수 있게 기억
       const off = o.offsetMs / 1000;
       o.tracks.forEach((tk, ti) => {
         if (!tk.vocal) return;
@@ -1344,7 +1349,8 @@
       if (g.vg) {
         set(g.vg.gain, o.vocVol); set(g.wet.gain, o.reverb * p.revMax * o.vocVol);
         if (g.eqL) { set(g.eqL.gain, o.eq[0]); set(g.eqM.gain, o.eq[1]); set(g.eqH.gain, o.eq[2]); }
-        if (g.dsC) { set(g.dsC.threshold, -14 - 26 * o.deess); set(g.dsC.ratio, 1 + 11 * o.deess); }
+        if (g.dsSh) set(g.dsSh.gain, -6 * o.deess);
+        if (g.dsC) { set(g.dsC.threshold, -10 - 34 * o.deess); set(g.dsC.ratio, 1 + 19 * o.deess); }
         if (g.dg) { set(g.dg.gain, o.delay * 0.7 * o.vocVol); set(g.dly.delayTime, Math.min(2.4, o.beatSec * o.delayBeat)); }
         (g.tg || []).forEach((n, i) => { if (n && o.tracks[i]) set(n.gain, o.tracks[i].gain); });
         set(g.hp.frequency, p.hp); set(g.pres.gain, p.presence); set(g.air.gain, p.air);
