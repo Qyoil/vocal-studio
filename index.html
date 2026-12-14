@@ -70,7 +70,7 @@
   #chain .ico { width:54px; height:54px; border-radius:50%; border:2px solid #4a5263; background:#1b1f27; display:flex; align-items:center; justify-content:center; font-size:23px; }
   #chain .slot.sel .ico { border-color:var(--accent); box-shadow:0 0 0 3px rgba(255,90,122,.25); }
   #chain .nm { font-size:12px; color:var(--sub); } #chain .vl { font-size:12px; color:#8ab4ff; font-weight:600; white-space:nowrap; }
-  #chainOpts { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 4px; min-height:0; }
+  #chainOpts { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:6px 0 4px; min-height:0; }
   #chainOpts:empty { display:none; }
   #chainOpts button { padding:10px 14px; font-size:15px; }
   #chainOpts button.on { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
@@ -649,21 +649,22 @@
   const SLOTS = [
     { id: 'tone', ico: '🎙️', nm: '톤', opts: [['발라드', 'ballad'], ['팝', 'pop'], ['힙합', 'hiphop']], get: () => $('preset').value,
       set: v => { $('preset').value = v; $('preset').dispatchEvent(new Event('change')); } },
-    { id: 'ds', ico: '🌬️', nm: '치찰음', opts: [['끔', 0], ['약하게', 40], ['세게', 85]], get: () => Number($('deess').value),
+    { id: 'ds', ico: '🌬️', nm: '치찰음', gauge: true, get: () => Number($('deess').value),
       set: v => { $('deess').value = v; $('deess').dispatchEvent(new Event('input')); } },
     { id: 'eq', ico: '🎚️', nm: 'EQ', opts: [['기본', '0,0,0'], ['맑게', '-1,0,4'], ['따뜻하게', '3,1,-2'], ['묵직하게', '5,-1,-1']], get: () => [$('eqL').value, $('eqM').value, $('eqH').value].map(Number).join(','),
       set: v => { v.split(',').forEach((x, i) => { const el = $(['eqL', 'eqM', 'eqH'][i]); el.value = x; el.dispatchEvent(new Event('input')); }); } },
-    { id: 'echo', ico: '🔁', nm: '에코', opts: [['끔', 0], ['작게', 22], ['크게', 45]], get: () => Number($('delayMix').value),
+    { id: 'echo', ico: '🔁', nm: '에코', gauge: true, get: () => Number($('delayMix').value),
       set: v => { $('delayMix').value = v; $('delayMix').dispatchEvent(new Event('input')); } },
-    { id: 'verb', ico: '🏛️', nm: '울림', opts: [['끔', 0], ['약하게', 25], ['보통', 50], ['많이', 80]], get: () => Number($('reverb').value),
+    { id: 'verb', ico: '🏛️', nm: '울림', gauge: true, get: () => Number($('reverb').value),
       set: v => { $('reverb').value = v; $('reverb').dispatchEvent(new Event('input')); } },
   ];
   let chainSel = null;
-  const slotLabel = sl => { const cur = sl.get(), hit = sl.opts.find(o => o[1] === cur); return hit ? hit[0] : '직접'; };
+  const slotLabel = sl => { const cur = sl.get(); if (sl.gauge) return cur === 0 ? '끔' : cur + '%'; const hit = sl.opts.find(o => o[1] === cur); return hit ? hit[0] : '직접'; };
   function buildChain() {
     const box = $('chain'); if (!box) return;
     box.innerHTML = SLOTS.map(sl => `<button class="slot" data-id="${sl.id}"><span class="ico">${sl.ico}</span><span class="nm">${sl.nm}</span><span class="vl"></span></button>`).join('');
     box.onclick = e => { const b = e.target.closest('.slot'); if (!b) return; chainSel = chainSel === b.dataset.id ? null : b.dataset.id; refreshChain(); };
+    $('chainOpts').oninput = e => { if (e.target.type !== 'range') return; const sl = SLOTS.find(x => x.id === chainSel); sl.set(Number(e.target.value)); refreshChain(); };
     $('chainOpts').onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
       const sl = SLOTS.find(x => x.id === chainSel), o = sl.opts[Number(b.dataset.i)]; sl.set(o[1]); refreshChain();
@@ -675,10 +676,14 @@
       const sl = SLOTS.find(x => x.id === b.dataset.id), v = b.querySelector('.vl'), t = slotLabel(sl);
       if (v.textContent !== t) v.textContent = t; b.classList.toggle('sel', b.dataset.id === chainSel);
     });
-    const sl = SLOTS.find(x => x.id === chainSel), oc = $('chainOpts'), key = sl ? sl.id + '|' + slotLabel(sl) : '';
+    const sl = SLOTS.find(x => x.id === chainSel), oc = $('chainOpts'), key = sl ? sl.id + (sl.gauge ? '|g' : '|' + slotLabel(sl)) : '';
     if (oc.dataset.key !== key) {
       oc.dataset.key = key;
-      oc.innerHTML = sl ? sl.opts.map((o, i) => `<button data-i="${i}" class="${o[1] === sl.get() ? 'on' : ''}">${o[0]}</button>`).join('') : '';
+      oc.innerHTML = !sl ? '' : sl.gauge ? `<input type="range" min="0" max="100" step="1" value="${sl.get()}" style="flex:1;width:100%;height:34px"><span class="val" style="min-width:40px;text-align:right">${slotLabel(sl)}</span>`
+        : sl.opts.map((o, i) => `<button data-i="${i}" class="${o[1] === sl.get() ? 'on' : ''}">${o[0]}</button>`).join('');
+    } else if (sl && sl.gauge) {
+      const r = oc.querySelector('input'); if (r && document.activeElement !== r && Number(r.value) !== sl.get()) r.value = sl.get();
+      oc.querySelector('.val').textContent = slotLabel(sl);
     }
   }
   buildChain();
