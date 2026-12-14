@@ -70,9 +70,9 @@
   #chainFx.off { background:#3a3f4b; color:#cfd4dc; }
   #chain { display:flex; align-items:flex-start; gap:0; margin:10px 0 4px; transition:opacity .2s; }
   #chain.dim { opacity:.4; }
-  #chain .wire { flex:0 0 6px; height:2px; margin-top:24px; background:repeating-linear-gradient(90deg,#4a7fe0 0 2px,transparent 2px 5px); }
+  #chain .wire { flex:0 0 4px; height:2px; margin-top:22px; background:repeating-linear-gradient(90deg,#4a7fe0 0 2px,transparent 2px 5px); }
   #chain .slot { flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; background:none; border:none; padding:2px 0; min-width:0; }
-  #chain .ico { width:44px; height:44px; border-radius:50%; border:2px solid #4a5263; background:#1b1f27; display:flex; align-items:center; justify-content:center; font-size:20px; }
+  #chain .ico { width:40px; height:40px; border-radius:50%; border:2px solid #4a5263; background:#1b1f27; display:flex; align-items:center; justify-content:center; font-size:18px; }
   #chain .slot.sel .ico { border-color:var(--accent); box-shadow:0 0 0 3px rgba(255,90,122,.25); }
   #chain .nm { font-size:11px; color:var(--sub); } #chain .vl { font-size:11px; color:#8ab4ff; font-weight:600; white-space:nowrap; }
   #chainOpts { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:6px 0 4px; min-height:0; }
@@ -255,12 +255,132 @@
   const status = msg => { $('status').textContent = msg; };
   const getCtx = async () => { if (!ctx) ctx = new AC(); if (ctx.state === 'suspended') await ctx.resume(); return ctx; };
 
+  // ── 튠(음정 보정) 시험판: 녹음 조각에서 음높이를 읽고(YIN) → 가까운 음으로 끌어당긴 뒤 → PSOLA로 음높이만 옮김(길이 그대로)
+  const TUNE_SCALES = { chrom: [0,1,2,3,4,5,6,7,8,9,10,11], major: [0,2,4,5,7,9,11], minor: [0,2,3,5,7,8,10] };
+  const tuneSt = { key: 0, scale: 'chrom', amt: 0 };      // key 0=C … 11=B
+  const pitchCache = new WeakMap(), tuneCache = new WeakMap();   // 원본 버퍼 → 음높이 곡선 / 보정된 버퍼
+  let tuneBusy = false, tuneSeq = 0;
+  const tuneKey = () => `${tuneSt.key}|${tuneSt.scale}|${tuneSt.amt}`;
+  function tunedOf(buf) {
+    if (!buf) return { buf: null, sig: '' };
+    const c = tuneCache.get(buf);
+    if (tuneSt.amt > 0 && $('fxOn').checked && c && c.key === tuneKey()) return { buf: c.buf, sig: 't' + c.id };
+    return { buf, sig: '' };
+  }
+  const tick0 = () => new Promise(r => setTimeout(r, 0));
+  async function detectPitch(buf) {     // 음높이 곡선(Hz, 0=없음) 만들기. 11kHz로 줄여 YIN. 프레임 간격 ≈ 11.6ms
+    const hit = pitchCache.get(buf); if (hit) return hit;
+    const sr = buf.sampleRate, dec = Math.max(1, Math.round(sr / 11025)), rate = sr / dec, x0 = buf.getChannelData(0);
+    const n = Math.floor(x0.length / dec), x = new Float32Array(n);
+    for (let i = 0; i < n; i++) { let a = 0; for (let k = 0; k < dec; k++) a += x0[i * dec + k]; x[i] = a / dec; }
+    const W = 512, hop = 128, tmin = Math.floor(rate / 800), tmax = Math.min(W - 1, Math.floor(rate / 70));
+    const frames = Math.max(0, Math.floor((n - W - tmax) / hop)), f0 = new Float32Array(frames), d = new Float32Array(tmax + 1);
+    for (let f = 0; f < frames; f++) {
+      const o = f * hop; let e = 0; for (let i = 0; i < W; i++) e += x[o + i] * x[o + i];
+      if (e / W < 1e-5) { f0[f] = 0; if (f % 200 === 199) await tick0(); continue; }
+      let run = 0; d[0] = 1;
+      for (let t = 1; t <= tmax; t++) { let sum = 0; for (let i = 0; i < W; i++) { const df = x[o + i] - x[o + i + t]; sum += df * df; } run += sum; d[t] = run ? sum * t / run : 1; }
+      let t = tmin; while (t < tmax && d[t] > 0.15) t++;
+      if (t >= tmax) { f0[f] = 0; } else {
+        while (t + 1 < tmax && d[t + 1] < d[t]) t++;
+        const a = d[t - 1], b = d[t], c = d[t + 1], den = a - 2 * b + c, adj = den ? 0.5 * (a - c) / den : 0;
+        f0[f] = rate / (t + adj);
+      }
+      if (f % 200 === 199) await tick0();
+    }
+    const med = new Float32Array(frames);     // 한 프레임짜리 튐 제거(3프레임 중앙값)
+    for (let f = 0; f < frames; f++) { const v = [f0[Math.max(0, f - 1)], f0[f], f0[Math.min(frames - 1, f + 1)]]; med[f] = (v[0] && v[1] && v[2]) ? v.sort((a, b) => a - b)[1] : 0; }
+    const res = { f0: med, hopSec: hop * dec / sr, firstSec: (W / 2) * dec / sr };
+    pitchCache.set(buf, res); return res;
+  }
+  function snapMidi(m) {          // 키·스케일에서 가장 가까운 음
+    const sc = TUNE_SCALES[tuneSt.scale]; let best = m, bd = 1e9;
+    const base = Math.floor(m / 12) * 12;
+    for (let oct = -12; oct <= 12; oct += 12) for (const s of sc) { const c = base + oct + ((s + tuneSt.key) % 12); const dd = Math.abs(c - m); if (dd < bd) { bd = dd; best = c; } }
+    return best;
+  }
+  async function renderTune(buf) {
+    const mine = ++tuneSeq, key = tuneKey();
+    const P = await detectPitch(buf), sr = buf.sampleRate, n = buf.length;
+    const frames = P.f0.length, amt = tuneSt.amt / 100;
+    // 프레임별 보정 비율(소리 높이 곡선 → 목표). 급한 변화는 이동평균으로 살짝 부드럽게 해서 "로봇" 느낌을 줄임
+    const ratio = new Float32Array(frames);
+    for (let f = 0; f < frames; f++) { const hz = P.f0[f]; if (!hz) { ratio[f] = 0; continue; } const m = 69 + 12 * Math.log2(hz / 440), tgt = m + (snapMidi(m) - m) * amt; ratio[f] = Math.pow(2, (tgt - m) / 12); }
+    const sm = new Float32Array(frames);
+    for (let f = 0; f < frames; f++) { let s = 0, c = 0; for (let k = -2; k <= 2; k++) { const v = ratio[f + k]; if (v) { s += v; c++; } } sm[f] = ratio[f] && c ? s / c : 0; }
+    const at = (arr, smp) => { const f = Math.round((smp / sr - P.firstSec) / P.hopSec); return arr[Math.max(0, Math.min(frames - 1, f))] || 0; };
+    // 소리 나는 구간(음높이가 잡힌 연속 구간) 찾기
+    const voiced = []; let st = -1;
+    for (let f = 0; f <= frames; f++) {
+      const on = f < frames && sm[f] > 0;
+      if (on && st < 0) st = f; else if (!on && st >= 0) { if (f - st >= 6) voiced.push(Math.max(0, Math.round((st * P.hopSec + P.firstSec) * sr)), Math.min(n, Math.round((f * P.hopSec + P.firstSec) * sr))); st = -1; }
+    }
+    const out = new Float32Array(n), x0 = buf.getChannelData(0);
+    const perAt = smp => { const hz = at(P.f0, smp); return hz ? sr / hz : sr / 200; };
+    // 분석 마크: 구간 안에서 주기 간격으로 찍고, 근처의 가장 큰 파형 꼭짓점에 맞춤
+    const marks = [], per = [];
+    for (let v = 0; v < voiced.length; v += 2) {
+      let p = voiced[v];
+      while (p < voiced[v + 1]) {
+        const T = perAt(p); let bp = Math.round(p), bv = -1; const q = Math.max(2, Math.round(T / 4));
+        for (let i = -q; i <= q; i++) { const idx = Math.round(p) + i; if (idx > 0 && idx < n && Math.abs(x0[idx]) > bv) { bv = Math.abs(x0[idx]); bp = idx; } }
+        marks.push(bp); per.push(T); p = bp + T;
+      }
+    }
+    if (!marks.length) return buf;
+    const dry = new Float32Array(n).fill(1);   // 1 = 원본 그대로, 0 = 보정된 소리 (구간 가장자리 5ms 크로스페이드)
+    const ramp = Math.round(0.005 * sr);
+    for (let v = 0; v < voiced.length; v += 2) for (let i = voiced[v]; i < voiced[v + 1]; i++) { const e = Math.min(i - voiced[v], voiced[v + 1] - i) / ramp; dry[i] = Math.max(0, 1 - Math.min(1, e)); }
+    const nch = buf.numberOfChannels, res = new OfflineAudioContext(nch, 1, sr).createBuffer(nch, n, sr);
+    for (let ch = 0; ch < nch; ch++) {
+      const x = buf.getChannelData(ch), y = new Float32Array(n);
+      for (let v = 0, mi = 0; v < voiced.length; v += 2) {
+        const a = voiced[v], b = voiced[v + 1]; let ts = a, cnt = 0;
+        while (ts < b) {
+          const r = at(sm, ts) || 1;
+          while (mi + 1 < marks.length && Math.abs(marks[mi + 1] - ts) <= Math.abs(marks[mi] - ts)) mi++;
+          const m = marks[mi], L = Math.max(8, Math.round(per[mi]));
+          for (let i = -L; i <= L; i++) { const si = m + i, di = Math.round(ts) + i; if (si < 0 || si >= n || di < 0 || di >= n) continue; y[di] += x[si] * (0.5 + 0.5 * Math.cos(Math.PI * i / L)) / r; }
+          ts += L / r; if (++cnt % 400 === 0) await tick0();
+        }
+      }
+      const o = res.getChannelData(ch); for (let i = 0; i < n; i++) o[i] = x[i] * dry[i] + y[i] * (1 - dry[i]);
+    }
+    if (mine !== tuneSeq) return null;       // 그 사이 설정이 또 바뀌었으면 버림
+    return res;
+  }
+  let tuneTimer = 0, tunePromise = Promise.resolve();
+  function tuneKick() {                      // 설정·녹음이 바뀌면 필요한 트랙만 다시 계산
+    clearTimeout(tuneTimer); tuneTimer = setTimeout(runTune, 350);
+  }
+  async function runTune() {
+    if (tuneBusy) { tuneTimer = setTimeout(runTune, 300); return; }
+    if (tuneSt.amt <= 0) { if (typeof applyLive === 'function') applyLive(true); return; }
+    syncT(); const key = tuneKey(), todo = tracks.map(t => t.vocal).filter(b => b && !((tuneCache.get(b) || {}).key === key));
+    if (!todo.length) return;
+    tuneBusy = true; const t0 = performance.now(); let ok = true;
+    try {
+      for (const b of todo) {
+        status('🎯 튠 계산 중… (처음엔 몇 초 걸려요)');
+        const r = await renderTune(b);
+        if (r) tuneCache.set(b, { key, buf: r, id: ++tuneIdSeq }); else ok = false;
+      }
+    } catch (e) { console.error(e); status('튠 계산 중 문제가 생겼어요: ' + e.message); ok = false; }
+    tuneBusy = false;
+    if (ok) status('튠 적용됨 (' + ((performance.now() - t0) / 1000).toFixed(1) + '초)');
+    if (typeof applyLive === 'function') applyLive(true);
+    if (!ok && tuneKey() !== key) runTune();
+  }
+  let tuneIdSeq = 0;
+  async function tuneReady() { clearTimeout(tuneTimer); while (tuneBusy) await tick0(); if (tuneSt.amt > 0) await runTune(); }
+  setInterval(() => { if (tuneSt.amt > 0 && !tuneBusy) { syncT(); const k = tuneKey(); if (tracks.some(t => t.vocal && (tuneCache.get(t.vocal) || {}).key !== k)) tuneKick(); } }, 800);
+
   const readOpts = () => ({
     preset: PRESETS[$('preset').value],
     reverb: $('reverb').value / 100,
     vocVol: $('vocVol').value / 100 * VOC_MAKEUP,
     fx: $('fxOn').checked, compAmt: Number($('compAmt').value),
-    tracks: (syncT(), tracks.map(t => ({ vocal: t.vocal, gain: t.vol * (trackOn(t) ? 1 : 0) }))),
+    tracks: (syncT(), tracks.map(t => { const tv = tunedOf(t.vocal); return { vocal: tv.buf, tuneSig: tv.sig, gain: t.vol * (trackOn(t) ? 1 : 0) }; })),
     backVol: $('backVol').value / 100 * (backOn() ? 1 : 0),
     delay: $('delayMix').value / 100, delayBeat: Number($('delayBeat').value), beatSec: 60 / bpm(),
     deess: $('deess').value / 100, eq: [Number($('eqL').value), Number($('eqM').value), Number($('eqH').value)],
@@ -659,6 +779,8 @@
   }, true);
   // ── 효과 체인(쉬운 모드): 아이콘 5개를 누르면 그 효과의 선택지가 나옴 (아래 슬라이더·프리셋 값을 대신 바꿔 줌)
   const SLOTS = [
+    { id: 'tune', ico: '🎯', nm: '튠', gauge: true, extra: true, get: () => tuneSt.amt,
+      set: v => { tuneSt.amt = v; tuneKick(); } },
     { id: 'tone', ico: '🎙️', nm: '톤', opts: [['발라드', 'ballad'], ['팝', 'pop'], ['힙합', 'hiphop']], get: () => $('preset').value,
       set: v => { $('preset').value = v; $('preset').dispatchEvent(new Event('change')); } },
     { id: 'cmp', ico: '🧲', nm: '다듬기', gauge: true, get: () => Number($('compAmt').value),
@@ -676,6 +798,8 @@
     { id: 'verb', ico: '🏛️', nm: '울림', gauge: true, get: () => Number($('reverb').value),
       set: v => { $('reverb').value = v; $('reverb').dispatchEvent(new Event('input')); } },
   ];
+  const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const tuneSelects = () => `<span style="flex:1 1 100%;font-size:12px;color:var(--sub)">곡의 키와 스케일을 골라 주세요 (모르면 '모든 음' 그대로 두세요)</span><select id="tuneKeySel" style="flex:1">${NOTE_NAMES.map((n, i) => `<option value="${i}"${i === tuneSt.key ? ' selected' : ''}>키 ${n}</option>`).join('')}</select><select id="tuneScaleSel" style="flex:1"><option value="chrom"${tuneSt.scale === 'chrom' ? ' selected' : ''}>모든 음</option><option value="major"${tuneSt.scale === 'major' ? ' selected' : ''}>메이저(밝은 곡)</option><option value="minor"${tuneSt.scale === 'minor' ? ' selected' : ''}>마이너(어두운 곡)</option></select>`;
   let chainSel = null;
   const slotLabel = sl => { const cur = sl.get(); if (sl.lbl) return sl.lbl(cur); if (sl.gauge) return cur === 0 ? '끔' : cur + '%'; const hit = sl.opts.find(o => o[1] === cur); return hit ? hit[0] : '직접'; };
   function buildChain() {
@@ -683,13 +807,14 @@
     box.innerHTML = SLOTS.map(sl => `<button class="slot" data-id="${sl.id}"><span class="ico">${sl.ico}</span><span class="nm">${sl.nm}</span><span class="vl"></span></button>`).join('<span class="wire"></span>');
     box.onclick = e => { const b = e.target.closest('.slot'); if (!b) return; chainSel = chainSel === b.dataset.id ? null : b.dataset.id; refreshChain(); };
     $('chainOpts').oninput = e => { if (e.target.type !== 'range') return; const sl = SLOTS.find(x => x.id === chainSel); sl.set(Number(e.target.value)); refreshChain(); };
+    $('chainOpts').onchange = e => { if (e.target.id === 'tuneKeySel') tuneSt.key = Number(e.target.value); else if (e.target.id === 'tuneScaleSel') tuneSt.scale = e.target.value; else return; tuneKick(); };
     $('chainOpts').onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
       const sl = SLOTS.find(x => x.id === chainSel), o = sl.opts[Number(b.dataset.i)]; sl.set(o[1]); refreshChain();
     };
   }
-  const DEFAULTS = { tone: 'ballad', cmp: 50, ds: 0, eq: 0, echo: 0, verb: 50 };
-  $('chainReset').addEventListener('click', () => { SLOTS.forEach(sl => sl.set(DEFAULTS[sl.id])); refreshChain(); status('효과를 처음 상태로 돌렸어요.'); });
+  const DEFAULTS = { tune: 0, tone: 'ballad', cmp: 50, ds: 0, eq: 0, echo: 0, verb: 50 };
+  $('chainReset').addEventListener('click', () => { SLOTS.forEach(sl => sl.set(DEFAULTS[sl.id])); tuneSt.key = 0; tuneSt.scale = 'chrom'; refreshChain(); status('효과를 처음 상태로 돌렸어요.'); });
   $('chainFx').addEventListener('click', () => { $('fxOn').checked = !$('fxOn').checked; $('fxOn').dispatchEvent(new Event('change')); refreshChain(); });
   function refreshChain() {
     const box = $('chain'); if (!box) return;
@@ -702,7 +827,7 @@
     const sl = SLOTS.find(x => x.id === chainSel), oc = $('chainOpts'), key = sl ? sl.id + (sl.gauge ? '|g' : '|' + slotLabel(sl)) : '';
     if (oc.dataset.key !== key) {
       oc.dataset.key = key;
-      oc.innerHTML = !sl ? '' : sl.gauge ? `<input type="range" min="${sl.min ?? 0}" max="${sl.max ?? 100}" step="1" value="${sl.get() ?? 0}" style="flex:1;width:100%;height:34px"><span class="val" style="min-width:40px;text-align:right">${slotLabel(sl)}</span>`
+      oc.innerHTML = !sl ? '' : sl.gauge ? `<input type="range" min="${sl.min ?? 0}" max="${sl.max ?? 100}" step="1" value="${sl.get() ?? 0}" style="flex:1;width:100%;height:34px"><span class="val" style="min-width:40px;text-align:right">${slotLabel(sl)}</span>` + (sl.extra ? tuneSelects() : '')
         : sl.opts.map((o, i) => `<button data-i="${i}" class="${o[1] === sl.get() ? 'on' : ''}">${o[0]}</button>`).join('');
     } else if (sl && sl.gauge) {
       const r = oc.querySelector('input'); if (r && document.activeElement !== r && Number(r.value) !== (sl.get() ?? 0)) r.value = sl.get() ?? 0;
@@ -1061,7 +1186,7 @@
         }
       });
     }
-    if (c === ctx) { gr.offsetMs = o.offsetMs; graph = gr; }
+    if (c === ctx) { gr.offsetMs = o.offsetMs; gr.tuneSig = o.tracks.map(t => t.tuneSig).join(); graph = gr; }
     return sources;
   }
 
@@ -1440,6 +1565,7 @@
 
   $('dlBtn').addEventListener('click', async () => {
     try {
+      await tuneReady();
       const o = readOpts();
       o.loop = null;   // 내려받기는 반복 없이 전체를 믹스한다
       const rate = 44100;
@@ -1487,7 +1613,7 @@
     clearTimeout(liveTimer);
     // 지연 보정(목소리 위치)이 아닌 설정은 소리를 끊지 않고 값만 바꾼다. 반주는 전혀 건드리지 않음
     const o = readOpts(), g = graph;
-    if (g && g.offsetMs === o.offsetMs && g.fx === o.fx) {
+    if (g && g.offsetMs === o.offsetMs && g.fx === o.fx && g.tuneSig === o.tracks.map(t => t.tuneSig).join()) {
       const t = ctx.currentTime, set = (param, v) => param.setTargetAtTime(v, t, 0.015), p = o.preset;
       if (g.bg) set(g.bg.gain, o.backVol);
       if (g.vg) {
