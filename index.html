@@ -55,6 +55,17 @@
   canvas#studio { touch-action:none; }
   .card h2.sh { display:flex; justify-content:space-between; align-items:center; }
   .card h2.sh button { font-size:13px; padding:5px 10px; font-weight:400; }
+  body.easy .adv { display:none !important; }
+  body:not(.easy) .easyonly { display:none !important; }
+  #modeBtn { font-size:13px; padding:6px 12px; }
+  .toprow { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
+  #easyHint { margin:0 0 8px; padding:10px 12px; border-radius:8px; background:#232833; border:1px solid #3a4150; font-size:15px; }
+  .presetbtns { display:flex; gap:8px; margin:6px 0 4px; }
+  .presetbtns button { flex:1; padding:12px 6px; font-size:15px; }
+  .presetbtns button.on { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  .nudge { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:6px; }
+  .nudge button { padding:10px 12px; }
+  body.easy .transport button { font-size:18px; padding:16px 8px; }
   .card.full { position:fixed; inset:0; z-index:100; margin:0; border-radius:0; overflow:auto; display:flex; flex-direction:column; padding:10px 12px; background:var(--bg,#14161a); }
   .card.full .studio-wrap { flex:1; min-height:130px; }
   .card.full .heads .head:not(.ruler) { height:auto; flex:1; }
@@ -78,16 +89,17 @@
   <div class="zone" id="zoneVoc">🎤 여기에 놓으면 <b>내 목소리</b></div>
 </div>
 <main>
-  <h1>🎙️ 보컬 믹스 프로토타입 v0.1</h1>
+  <div class="toprow"><h1>🎙️ 보컬 믹스 프로토타입 v0.1</h1><button id="modeBtn" title="쉬운 모드 / 고급 모드 전환">🎛 고급 모드로</button></div>
   <div class="sub">반주 불러오기 → 녹음 → 프리셋 → 들어보기 → 내려받기. 모든 처리는 이 브라우저 안에서만 해요.</div>
 
   <div class="card" id="studioCard">
     <h2 class="sh">스튜디오 <button id="fsBtn" title="전체화면 (F)">⛶ 전체화면</button></h2>
+    <div id="easyHint" class="easyonly"></div>
     <div class="studio-wrap">
       <div class="heads">
         <div class="head ruler"></div>
-        <div class="head"><b>반주</b><span><button class="ms m" id="muteBack" title="음소거">M</button><button class="ms s" id="soloBack" title="이 트랙만 듣기">S</button></span></div>
-        <div class="head"><b>내 목소리</b><span><button class="ms m" id="muteVoc" title="음소거">M</button><button class="ms s" id="soloVoc" title="이 트랙만 듣기">S</button></span></div>
+        <div class="head"><b>반주</b><span class="adv"><button class="ms m" id="muteBack" title="음소거">M</button><button class="ms s" id="soloBack" title="이 트랙만 듣기">S</button></span></div>
+        <div class="head"><b>내 목소리</b><span class="adv"><button class="ms m" id="muteVoc" title="음소거">M</button><button class="ms s" id="soloVoc" title="이 트랙만 듣기">S</button></span></div>
       </div>
       <canvas id="studio"></canvas>
     </div>
@@ -96,21 +108,21 @@
       <button id="recBtn" class="rec">● 녹음</button>
       <button id="playMixBtn" disabled>▶ 재생</button>
       <button id="stopBtn" disabled>■ 정지</button>
-      <button id="loopBtn">🔁 루프</button>
+      <button id="loopBtn" class="adv">🔁 루프</button>
     </div>
-    <div class="row transport mini editrow">
+    <div class="row transport mini editrow adv">
       <button id="splitBtn" title="재생바 위치에서 목소리를 둘로 자르기 (T)">✂ 자르기</button>
       <button id="delBtn" title="선택한 목소리 조각 지우기 (Delete)">🗑 삭제</button>
       <button id="undoBtn" title="되돌리기 (Ctrl+Z)">↩</button>
       <button id="redoBtn" title="다시 하기 (Ctrl+Shift+Z)">↪</button>
       <label class="chk"><input type="checkbox" id="snapOn" checked> 박에 붙이기</label>
     </div>
-    <div class="row transport mini">
+    <div class="row transport mini adv">
       <button id="toStart" title="처음으로 (엔터)">⏮ 처음</button>
       <button id="stepBack" title="한 박 뒤로 (&lt;)">◀ 한 박</button>
       <button id="stepFwd" title="한 박 앞으로 (&gt;)">한 박 ▶</button>
     </div>
-    <div class="row metrorow">
+    <div class="row metrorow adv">
       <label class="chk"><b>BPM</b> <input type="number" id="bpm" min="40" max="240" step="0.1" value="100"></label>
       <button id="bpmHalf" title="BPM을 절반으로">½</button>
       <button id="bpmDouble" title="BPM을 두 배로">×2</button>
@@ -120,7 +132,7 @@
       <label class="chk"><input type="checkbox" id="metroOn"> 🥁 메트로놈</label>
       <label class="chk"><input type="checkbox" id="countIn" checked> 카운트인 (4박)</label>
     </div>
-    <div class="warn">
+    <div class="warn adv">
       <b>녹음</b>: 재생바(세로줄)가 있는 곳부터 녹음돼요. 일부만 다시 녹음하려면 그 앞으로 재생바를 옮기고 ● 녹음을 누르세요(겹치는 부분은 새 녹음으로 바뀌어요).<br>
       <b>편집</b>: 분홍 조각을 누르면 선택, 끌면 이동, 양쪽 끝을 끌면 길이 조절. 재생바 위치에서 ✂ 자르기, 🗑 삭제, ↩ 되돌리기.<br>
       <b>재생바</b>는 위쪽 시간 눈금자를 누르거나 끌어 옮겨요. 파랑 줄을 끌면 화면 이동, 두 손가락으로 벌리면 확대. 🔁 루프는 누른 뒤 파형을 끌어 구간 지정, 다시 누르면 취소. M=음소거, S=이 트랙만 듣기.<br>
@@ -129,13 +141,13 @@
   </div>
 
   <div class="card">
-    <h2>1. 반주 (직접 가진 파일만)</h2>
+    <h2>① 반주 고르기 <span class="val" style="font-weight:400">(직접 가진 파일만)</span></h2>
     <input type="file" id="backFile">
     <div class="warn">⚠️ 이어폰·헤드폰을 꼭 끼세요. 스피커로 틀면 반주가 마이크에 같이 녹음돼요.</div>
   </div>
 
-  <div class="card">
-    <h2>2. 목소리 파일 불러오기</h2>
+  <div class="card adv">
+    <h2>목소리 파일 불러오기</h2>
     <div class="row">
       <button id="playRawBtn" disabled>내 목소리만 듣기</button>
     </div>
@@ -144,8 +156,9 @@
   </div>
 
   <div class="card">
-    <h2>3. 보컬 프리셋</h2>
-    <select id="preset">
+    <h2>③ 목소리 느낌 · 소리 크기</h2>
+    <div class="presetbtns easyonly"><button data-p="ballad">🌙 발라드</button><button data-p="pop">✨ 팝</button><button data-p="hiphop">🔥 힙합</button></div>
+    <select id="preset" class="adv">
       <option value="ballad">발라드 — 따뜻하고 길게 울리는 느낌</option>
       <option value="pop">팝 — 또렷하고 밝게</option>
       <option value="hiphop">힙합 — 가깝고 단단하게</option>
@@ -156,17 +169,18 @@
     <input type="range" id="vocVol" min="0" max="150" value="100">
     <label>반주 볼륨 <span class="val" id="backVal">100</span></label>
     <input type="range" id="backVol" min="0" max="150" value="100">
-    <label>지연 보정(ms) <span class="val" id="offVal">0</span></label>
-    <input type="range" id="offset" min="-2000" max="2000" value="0" step="5">
-    <div class="warn">녹음한 목소리가 반주보다 늦게 들리면 <b>왼쪽(−)</b>으로, 빠르면 오른쪽(+)으로 맞추세요. 이 값은 목소리 <b>전체</b>를 한꺼번에 밉니다. 조각 하나만 옮기려면 스튜디오에서 분홍 조각을 끌어요.</div>
+    <div class="easyonly"><label>목소리가 반주와 안 맞아요</label><div class="nudge"><button id="nudgeL">⬅ 목소리가 늦어요</button><button id="nudgeR">목소리가 빨라요 ➡</button><span class="val" id="nudgeVal"></span></div></div>
+    <label class="adv">지연 보정(ms) <span class="val" id="offVal">0</span></label>
+    <input type="range" id="offset" class="adv" min="-2000" max="2000" value="0" step="5">
+    <div class="warn adv">녹음한 목소리가 반주보다 늦게 들리면 <b>왼쪽(−)</b>으로, 빠르면 오른쪽(+)으로 맞추세요. 이 값은 목소리 <b>전체</b>를 한꺼번에 밉니다. 조각 하나만 옮기려면 스튜디오에서 분홍 조각을 끌어요.</div>
   </div>
 
   <div class="card">
-    <h2>4. 내려받기</h2>
+    <h2>④ 저장하기</h2>
     <div class="row">
       <button id="dlBtn" disabled>⬇ WAV 내려받기</button>
     </div>
-    <div class="warn">위 스튜디오에서 들어 보고 마음에 들면 내려받으세요. 루프와 상관없이 곡 전체가 저장돼요.</div>
+    <div class="warn">위에서 들어 보고 마음에 들면 내려받으세요. 곡 전체가 저장돼요.</div>
   </div>
   <div id="status"></div>
 </main>
@@ -504,6 +518,37 @@
   }
   function kick() { if (!raf) raf = requestAnimationFrame(tick); }
   window.addEventListener('resize', drawStudio);
+  // ── 쉬운 모드 / 고급 모드
+  const isEasy = () => document.body.classList.contains('easy');
+  function setMode(easy) {
+    document.body.classList.toggle('easy', easy); $('modeBtn').textContent = easy ? '🎛 고급 모드로' : '🌱 쉬운 모드로';
+    try { localStorage.setItem('vsMode', easy ? 'easy' : 'adv'); } catch (e) {}
+    setTimeout(drawStudio, 50); updateHint(); syncEasy();
+  }
+  function updateHint() {
+    const h = $('easyHint'); if (!h) return;
+    const recording = liveActive || countTimer || (recorder && recorder.state === 'recording');
+    h.innerHTML = recording ? '🎤 <b>녹음 중!</b> 끝나면 ■ 버튼을 눌러요. 반주가 끝나면 자동으로 멈춰요.'
+      : !backing ? '① <b>반주 파일</b>을 골라 주세요. (위 파란 줄을 터치하거나 아래 ① 칸에서 선택)'
+      : !clips.length ? '② <b>이어폰을 끼고</b> 아래 <b>● 녹음</b>을 누르고 노래하세요. (4박 카운트 뒤에 시작해요)'
+      : '③ <b>▶ 재생</b>으로 들어 보세요. 마음에 들면 ④ 저장! 별로면 <b>● 녹음</b>을 다시 누르면 처음부터 새로 녹음해요.';
+  }
+  function syncEasy() {
+    document.querySelectorAll('.presetbtns button').forEach(b => b.classList.toggle('on', b.dataset.p === $('preset').value));
+    const o = Number($('offset').value); $('nudgeVal').textContent = o ? `(지금 ${o > 0 ? '+' : ''}${o}ms)` : '';
+  }
+  document.querySelectorAll('.presetbtns button').forEach(b => b.addEventListener('click', () => { $('preset').value = b.dataset.p; $('preset').dispatchEvent(new Event('change')); syncEasy(); }));
+  const nudge = d => { const el = $('offset'); el.value = Math.max(-2000, Math.min(2000, Number(el.value) + d)); el.dispatchEvent(new Event('input')); syncEasy(); status(`목소리 위치를 ${Math.abs(d)}ms ${d < 0 ? '앞으로' : '뒤로'} 옮겼어요. ▶ 재생으로 확인해 보세요.`); };
+  $('nudgeL').addEventListener('click', () => nudge(-30)); $('nudgeR').addEventListener('click', () => nudge(30));
+  $('modeBtn').addEventListener('click', () => setMode(!isEasy()));
+  // 쉬운 모드의 녹음은 항상 처음부터, 이전 녹음은 새 녹음으로 교체
+  $('recBtn').addEventListener('click', () => {
+    if (!isEasy() || (recorder && recorder.state === 'recording') || countTimer) return;
+    cursor = 0; if (clips.length) { snap(); clips = []; selId = null; rebuildVocal(); }
+  }, true);
+  setInterval(updateHint, 400);
+  let savedMode = 'easy'; try { savedMode = localStorage.getItem('vsMode') || 'easy'; } catch (e) {}
+  setTimeout(() => setMode(savedMode !== 'adv'), 0);   // 아래쪽 변수들이 준비된 뒤에 실행
   // 전체화면: 스튜디오 카드가 화면을 가득 채움(폰은 가로 고정을 시도). 지원 안 하는 기기(아이폰 등)는 화면 안에서만 크게.
   function setFull(on) {
     const card = $('studioCard'); card.classList.toggle('full', on); $('fsBtn').textContent = on ? '⛶ 나가기' : '⛶ 전체화면';
