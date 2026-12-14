@@ -58,6 +58,10 @@
   body.easy .adv { display:none !important; }
   body:not(.easy) .easyonly { display:none !important; }
   #modeBtn { font-size:13px; padding:6px 12px; }
+  .head { cursor:pointer; }
+  .head.act { background:#1f2430; box-shadow:inset 3px 0 0 var(--tc,#d65a7e); }
+  .head input.tvol { width:100%; margin:0; height:14px; padding:0; }
+  .head .ms.x { padding:2px 7px; }
   .toprow { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
   #easyHint:empty { display:none; }
   #easyHint { margin:0 0 8px; padding:10px 12px; border-radius:8px; background:#232833; border:1px solid #3a4150; font-size:15px; }
@@ -100,7 +104,7 @@
       <div class="heads">
         <div class="head ruler"></div>
         <div class="head"><b>반주</b><span class="adv"><button class="ms m" id="muteBack" title="음소거">M</button><button class="ms s" id="soloBack" title="이 트랙만 듣기">S</button></span></div>
-        <div class="head"><b>내 목소리</b><span class="adv"><button class="ms m" id="muteVoc" title="음소거">M</button><button class="ms s" id="soloVoc" title="이 트랙만 듣기">S</button></span></div>
+        <div id="vocHeads" style="display:contents"></div>
       </div>
       <canvas id="studio"></canvas>
     </div>
@@ -116,6 +120,7 @@
       <button id="delBtn" title="선택한 목소리 조각 지우기 (Delete)">🗑 삭제</button>
       <button id="undoBtn" title="되돌리기 (Ctrl+Z)">↩</button>
       <button id="redoBtn" title="다시 하기 (Ctrl+Shift+Z)">↪</button>
+      <button id="addTrackBtn" title="보컬 트랙 추가 (더블링·화음용)">＋ 트랙</button>
       <label class="chk"><input type="checkbox" id="snapOn" checked> 박에 붙이기</label>
     </div>
     <div class="row transport mini adv">
@@ -135,6 +140,7 @@
     </div>
     <div class="warn adv">
       <b>녹음</b>: 재생바(세로줄)가 있는 곳부터 녹음돼요. 일부만 다시 녹음하려면 그 앞으로 재생바를 옮기고 ● 녹음을 누르세요(겹치는 부분은 새 녹음으로 바뀌어요).<br>
+      <b>트랙</b>: ＋ 트랙으로 보컬 트랙을 늘려요(최대 6개). 트랙 이름을 누르면 그 트랙이 녹음·편집 대상이 되고, 녹음할 때 다른 트랙 소리가 같이 들려요(더블링·화음). 트랙마다 M·S·볼륨·✕(지우기)가 있어요.<br>
       <b>편집</b>: 분홍 조각을 누르면 선택, 끌면 이동, 양쪽 끝을 끌면 길이 조절. 재생바 위치에서 ✂ 자르기, 🗑 삭제, ↩ 되돌리기.<br>
       <b>재생바</b>는 위쪽 시간 눈금자를 누르거나 끌어 옮겨요. 파랑 줄을 끌면 화면 이동, 두 손가락으로 벌리면 확대. 🔁 루프는 누른 뒤 파형을 끌어 구간 지정, 다시 누르면 취소. M=음소거, S=이 트랙만 듣기.<br>
       단축키: 스페이스 재생/정지, 엔터 처음으로, <b>&lt; &gt;</b> 한 박 이동, R 녹음, L 루프, F 전체화면, T 자르기, Delete 삭제, Ctrl+Z 되돌리기.
@@ -208,7 +214,8 @@
   const readOpts = () => ({
     preset: PRESETS[$('preset').value],
     reverb: $('reverb').value / 100,
-    vocVol: $('vocVol').value / 100 * VOC_MAKEUP * (vocOn() ? 1 : 0),
+    vocVol: $('vocVol').value / 100 * VOC_MAKEUP,
+    tracks: (syncT(), tracks.map(t => ({ vocal: t.vocal, gain: t.vol * (trackOn(t) ? 1 : 0) }))),
     backVol: $('backVol').value / 100 * (backOn() ? 1 : 0),
     offsetMs: Number($('offset').value),
     loop: (loopOn && loopA != null && loopB - loopA >= 0.3) ? { start: loopA, end: loopB } : null,
@@ -220,36 +227,53 @@
   let recT0 = 0, playT0 = 0, playFrom = 0, cursor = 0, playing = false, raf = 0, analyser = null, anaBuf = null;
   let zoom = 1, viewStart = 0, viewSec = 20;   // 화면에 보이는 길이(초, 기본 20초)·그에 따른 배율, 화면 왼쪽 끝의 시각(초)
   let loopA = null, loopB = null, loopOn = false, playLoop = null;   // 반복 구간(초)
-  const trk = { muteBack: false, soloBack: false, muteVoc: false, soloVoc: false };
-  const backOn = () => !trk.muteBack && (!(trk.soloBack || trk.soloVoc) || trk.soloBack);
-  const vocOn = () => !trk.muteVoc && (!(trk.soloBack || trk.soloVoc) || trk.soloVoc);
+  const trk = { muteBack: false, soloBack: false };
+  // ── 보컬 트랙 여러 개: tracks[i] = { clips, vocal(조각을 합친 소리), vol, mute, solo ... }
+  //    clips / selId / vocal 변수는 "지금 고른 트랙(ai)"의 작업용 사본이다 (syncT로 트랙에 되돌려 저장)
+  const COLORS = [['#d65a7e', '#b8426a'], ['#e0914a', '#bd7430'], ['#4fb58c', '#35936f'], ['#9a6fe0', '#7a52bf'], ['#d4c04a', '#aa9a30'], ['#4fb0d0', '#3590ac']];
+  const MAX_TRACKS = 6; let trackSeq = 0;
+  const mkTrack = () => { const n = ++trackSeq; return { id: n, name: '보컬 ' + n, clips: [], sel: null, vocal: null, vol: 1, mute: false, solo: false, color: COLORS[(n - 1) % COLORS.length] }; };
+  let tracks = [mkTrack()], ai = 0;
+  const anySolo = () => trk.soloBack || tracks.some(t => t.solo);
+  const backOn = () => !trk.muteBack && (!anySolo() || trk.soloBack);
+  const trackOn = t => !t.mute && (!anySolo() || t.solo);
 
   let backName = '반주';   // 리전 위에 표시되는 이름
   // ── 목소리 트랙 = 여러 "조각(clip)". 편집(자르기·삭제·이동·길이 조절)은 조각을 바꾸고,
   //    재생·내려받기에는 조각들을 하나로 합친 소리(vocal)를 쓴다.
-  let clips = [], selId = null, clipSeq = 0, takeNo = 0, undoStack = [], redoStack = [], recFrom = 0, lastPtrType = 'mouse';
+  let clips = [], selId = null, clipSeq = 0, takeNo = 0, undoStack = [], redoStack = [], recFrom = 0, lastPtrType = 'mouse', recMons = [], recAi = 0;
   const peakCache = new WeakMap();
   const peaksFor = buf => { let p = peakCache.get(buf); if (!p) { p = peaksOf(buf); peakCache.set(buf, p); } return p; };
   // 너무 작게 녹음/저장된 소리는 최대치가 0.7쯤 되도록 키운다(최대 8배). 이미 큰 소리는 그대로.
   const normGain = buf => { let m = 0; for (let ch = 0; ch < buf.numberOfChannels; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < d.length; i += 3) { const a = Math.abs(d[i]); if (a > m) m = a; } } return (m > 0.005 && m < 0.5) ? Math.min(8, 0.7 / m) : 1; };
   const gOff = () => Number($('offset').value) / 1000;   // 지연 보정: 목소리 전체를 한꺼번에 미는 값
-  const cloneClips = () => clips.map(c => ({ ...c }));
-  function snap() { undoStack.push({ c: cloneClips(), sel: selId }); if (undoStack.length > 60) undoStack.shift(); redoStack = []; updateEditUI(); }
-  function restoreState(st) { clips = st.c; selId = st.sel; rebuildVocal(); }
+  function syncT() { const t = tracks[ai]; t.clips = clips; t.sel = selId; t.vocal = vocal; }
+  function loadT(i) { ai = i; const t = tracks[i]; clips = t.clips; selId = t.sel; vocal = t.vocal; }
+  function switchTrack(i) {
+    if (i === ai || !tracks[i]) return;
+    syncT(); tracks[ai].sel = null; loadT(i); renderHeads(); updateEditUI(); refreshButtons(); drawStudio();
+  }
+  function snapshot() { syncT(); return { ai, t: tracks.map(t => ({ id: t.id, name: t.name, vol: t.vol, mute: t.mute, solo: t.solo, color: t.color, clips: t.clips.map(c => ({ ...c })), sel: t.sel })) }; }
+  function snap() { undoStack.push(snapshot()); if (undoStack.length > 60) undoStack.shift(); redoStack = []; updateEditUI(); }
+  function restoreState(st) {
+    tracks = st.t.map(x => ({ ...x, vocal: null, clips: x.clips.map(c => ({ ...c })) }));
+    tracks.forEach(t => { t.vocal = flatten(t.clips); });
+    loadT(Math.min(st.ai, tracks.length - 1)); renderHeads(); refreshButtons(); updateEditUI(); drawStudio();
+  }
   function undo() {
     if (!undoStack.length) { status('되돌릴 게 없어요.'); return; }
-    editOp(() => { redoStack.push({ c: cloneClips(), sel: selId }); restoreState(undoStack.pop()); }); status('되돌렸어요.');
+    editOp(() => { redoStack.push(snapshot()); restoreState(undoStack.pop()); }); status('되돌렸어요.');
   }
   function redo() {
     if (!redoStack.length) { status('다시 할 게 없어요.'); return; }
-    editOp(() => { undoStack.push({ c: cloneClips(), sel: selId }); restoreState(redoStack.pop()); }); status('다시 했어요.');
+    editOp(() => { undoStack.push(snapshot()); restoreState(redoStack.pop()); }); status('다시 했어요.');
   }
-  function flatten() {   // 조각들을 하나의 소리로 합침 (조각 가장자리 5ms는 부드럽게 줄여서 "딱" 소리 방지)
-    if (!clips.length) return null;
-    const sr = clips[0].buf.sampleRate, end = Math.max(...clips.map(c => c.start + c.len));
-    const nch = Math.max(...clips.map(c => c.buf.numberOfChannels));
+  function flatten(list = clips) {   // 조각들을 하나의 소리로 합침 (조각 가장자리 5ms는 부드럽게 줄여서 "딱" 소리 방지)
+    if (!list.length) return null;
+    const sr = list[0].buf.sampleRate, end = Math.max(...list.map(c => c.start + c.len));
+    const nch = Math.max(...list.map(c => c.buf.numberOfChannels));
     const out = ctx.createBuffer(nch, Math.max(1, Math.ceil(end * sr)), sr);
-    clips.forEach(c => {
+    list.forEach(c => {
       const s0 = Math.round(c.start * sr), o0 = Math.round(c.off * sr), n = Math.min(Math.round(c.len * sr), c.buf.length - o0), fade = Math.min(Math.round(0.005 * sr), n >> 1);
       for (let ch = 0; ch < nch; ch++) {
         const src = c.buf.getChannelData(Math.min(ch, c.buf.numberOfChannels - 1)), dst = out.getChannelData(ch);
@@ -261,7 +285,7 @@
     });
     return out;
   }
-  function rebuildVocal() { vocal = flatten(); refreshButtons(); updateEditUI(); drawStudio(); }
+  function rebuildVocal() { vocal = flatten(); syncT(); refreshButtons(); updateEditUI(); drawStudio(); }
   function editOp(fn) {   // 재생 중에 편집하면 잠깐 멈췄다가 같은 자리에서 이어서 재생
     const was = playing && !liveActive;
     if (was) { cursor = Math.min(totalDur(), playFrom + Math.max(0, ctx.currentTime - playT0)); stopAll(); }
@@ -301,8 +325,36 @@
     editOp(() => { snap(); clips = clips.filter(k => k !== c); selId = null; rebuildVocal(); });
     status('지웠어요. (↩ 되돌리기 가능)');
   }
+  function layoutTracks() {   // 트랙 수에 맞춰 스튜디오 높이를 정함 (전체화면이면 화면에 맞춤)
+    cv.style.height = $('studioCard').classList.contains('full') ? '' : (20 + 85 * (1 + tracks.length)) + 'px';
+    drawStudio();
+  }
+  function renderHeads() {
+    const box = $('vocHeads'); box.innerHTML = '';
+    tracks.forEach((t, i) => {
+      const d = document.createElement('div'); d.className = 'head' + (i === ai ? ' act' : ''); d.dataset.i = i; d.style.setProperty('--tc', t.color[0]);
+      d.innerHTML = `<b title="누르면 이 트랙이 녹음·편집 대상이 돼요">${t.name}</b><span class="adv"><button class="ms m${t.mute ? ' on' : ''}" data-a="m" title="음소거">M</button><button class="ms s${t.solo ? ' on' : ''}" data-a="s" title="이 트랙만 듣기">S</button>${tracks.length > 1 ? '<button class="ms x" data-a="x" title="이 트랙 지우기">✕</button>' : ''}</span><input class="adv tvol" type="range" min="0" max="150" value="${Math.round(t.vol * 100)}" data-a="v" title="트랙 볼륨">`;
+      box.appendChild(d);
+    });
+    layoutTracks();
+  }
+  function addTrack() {
+    if (tracks.length >= MAX_TRACKS) { status(`트랙은 최대 ${MAX_TRACKS}개까지 만들 수 있어요.`); return; }
+    snap(); syncT(); tracks[ai].sel = null; tracks.push(mkTrack()); loadT(tracks.length - 1);
+    renderHeads(); updateEditUI(); refreshButtons();
+    status(`${tracks[ai].name} 트랙을 만들었어요. 이제 ● 녹음을 누르면 이 트랙에 녹음돼요. (앞서 녹음한 트랙 소리는 같이 들려요)`);
+  }
+  function removeTrack(i) {
+    if (tracks.length < 2 || liveActive) return;
+    editOp(() => {
+      snap(); const nm = tracks[i].name; tracks.splice(i, 1);
+      ai = Math.max(0, Math.min(ai - (i < ai ? 1 : 0), tracks.length - 1)); loadT(ai);
+      renderHeads(); refreshButtons(); updateEditUI(); drawStudio(); status(`${nm} 트랙을 지웠어요. (↩ 되돌리기 가능)`);
+    });
+  }
   function updateEditUI() {
     if (!$('undoBtn')) return;
+    $('addTrackBtn').disabled = tracks.length >= MAX_TRACKS;
     $('undoBtn').disabled = !undoStack.length; $('redoBtn').disabled = !redoStack.length;
     $('splitBtn').disabled = !clips.length; $('delBtn').disabled = !clips.some(k => k.id === selId);
   }
@@ -352,7 +404,7 @@
     const el = liveActive ? (recFrom + ctx.currentTime - recT0) : 0;
     return Math.max(10,
       backing ? backing.duration : 0,
-      vocal ? vocal.duration + Math.max(0, off) : 0,
+      (syncT(), Math.max(0, ...tracks.map(t => t.vocal ? t.vocal.duration + Math.max(0, off) : 0))),
       liveActive ? (Math.floor(el / 10) + 1) * 10 : 0);
   }
 
@@ -387,8 +439,10 @@
     if (cv.width !== Math.round(w * r) || cv.height !== Math.round(h * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); }
     g2.setTransform(r, 0, 0, r, 0, 0);
     g2.fillStyle = '#0f1115'; g2.fillRect(0, 0, w, h);
-    const rulerH = 20, laneH = (h - rulerH) / 2;
-    const lanes = [{ y: rulerH, body: '#4f82e0', head: '#3b69c4', on: backOn() }, { y: rulerH + laneH, body: '#d65a7e', head: '#b8426a', on: vocOn() }];
+    syncT();
+    const rulerH = 20, laneH = (h - rulerH) / (1 + tracks.length);
+    const lanes = [{ y: rulerH, body: '#4f82e0', head: '#3b69c4', on: backOn() }];
+    tracks.forEach((t, i) => lanes.push({ y: rulerH + laneH * (i + 1), body: t.color[0], head: t.color[1], on: trackOn(t) }));
 
     // 재생바 위치 먼저 계산 (확대했을 때 화면이 재생바를 따라가게)
     let ph = cursor, moving = false;
@@ -480,9 +534,12 @@
     }
     g2.globalAlpha = lanes[0].on ? 1 : 0.3;
     if (backPeaks && backing) region(backPeaks, 0, backing.duration, 0, backing.duration, lanes[0], backName);
-    g2.globalAlpha = lanes[1].on ? 1 : 0.3;
-    if (!liveActive) clips.forEach(c => { const es = c.start + gOff(); region(peaksFor(c.buf), es - c.off, c.buf.duration, es, es + c.len, lanes[1], c.name, false, c.id === selId); });
-    if (liveActive) region(null, 0, 0, recFrom, recFrom + Math.max(0.2, ctx.currentTime - recT0), lanes[1], '● 녹음 중…', true);
+    tracks.forEach((t, ti) => {
+      g2.globalAlpha = lanes[ti + 1].on ? 1 : 0.3;
+      if (liveActive && ti === recAi) return;
+      t.clips.forEach(c => { const es = c.start + gOff(); region(peaksFor(c.buf), es - c.off, c.buf.duration, es, es + c.len, lanes[ti + 1], c.name, false, ti === ai && c.id === t.sel); });
+    });
+    if (liveActive) { g2.globalAlpha = 1; region(null, 0, 0, recFrom, recFrom + Math.max(0.2, ctx.currentTime - recT0), lanes[recAi + 1], '● 녹음 중…', true); }
     g2.globalAlpha = 1;
     drawGrid();
     if (loopA != null && loopB - loopA > 0) {   // 반복 구간 표시
@@ -492,10 +549,10 @@
       g2.fillStyle = lit ? 'rgba(224,160,48,0.95)' : 'rgba(224,160,48,0.4)'; g2.fillRect(xa, 0, xb - xa, rulerH - 2);
       g2.fillRect(xa, 0, 2, h); g2.fillRect(xb - 2, 0, 2, h);
     }
-    if (!liveActive && (!backing || !clips.length)) {   // 빈 트랙: 터치하면 파일 선택, 끌어다 놓아도 됨
+    if (!liveActive) {   // 빈 트랙: 터치하면 파일 선택, 끌어다 놓아도 됨
       g2.fillStyle = 'rgba(255,255,255,0.6)'; g2.font = '13px system-ui, sans-serif'; g2.textAlign = 'center';
       if (!backing) g2.fillText('🎵 반주 파일: 여기를 터치하거나 끌어다 놓으세요', w / 2, lanes[0].y + laneH / 2 + 5);
-      if (!clips.length) g2.fillText('🎤 목소리 파일: 여기를 터치하거나 끌어다 놓으세요', w / 2, lanes[1].y + laneH / 2 + 5);
+      tracks.forEach((t, ti) => { if (!t.clips.length) g2.fillText(ti === 0 ? '🎤 목소리 파일: 여기를 터치하거나 끌어다 놓으세요' : '🎤 ● 녹음하면 이 트랙에 들어가요 (터치: 파일 불러오기)', w / 2, lanes[ti + 1].y + laneH / 2 + 5); });
       g2.textAlign = 'left';
     }
     const xp = xOf(ph);
@@ -522,6 +579,7 @@
   // ── 쉬운 모드 / 고급 모드
   const isEasy = () => document.body.classList.contains('easy');
   function setMode(easy) {
+    if (easy && tracks.length) switchTrack(0);
     document.body.classList.toggle('easy', easy); $('modeBtn').textContent = easy ? '🎛 고급 모드로' : '🌱 쉬운 모드로';
     try { localStorage.setItem('vsMode', easy ? 'easy' : 'adv'); } catch (e) {}
     setTimeout(drawStudio, 50); updateHint(); syncEasy();
@@ -545,6 +603,7 @@
   // 쉬운 모드의 녹음은 항상 처음부터, 이전 녹음은 새 녹음으로 교체
   $('recBtn').addEventListener('click', () => {
     if (!isEasy() || (recorder && recorder.state === 'recording') || countTimer) return;
+    if (ai !== 0) switchTrack(0);
     cursor = 0; if (clips.length) { snap(); clips = []; selId = null; rebuildVocal(); }
   }, true);
   setInterval(updateHint, 400);
@@ -553,7 +612,7 @@
   // 전체화면: 스튜디오 카드가 화면을 가득 채움(폰은 가로 고정을 시도). 지원 안 하는 기기(아이폰 등)는 화면 안에서만 크게.
   function setFull(on) {
     const card = $('studioCard'); card.classList.toggle('full', on); $('fsBtn').textContent = on ? '⛶ 나가기' : '⛶ 전체화면';
-    document.body.style.overflow = on ? 'hidden' : ''; setTimeout(drawStudio, 50); setTimeout(drawStudio, 300);
+    document.body.style.overflow = on ? 'hidden' : ''; layoutTracks(); setTimeout(drawStudio, 50); setTimeout(drawStudio, 300);
   }
   async function toggleFull() {
     const on = !$('studioCard').classList.contains('full');
@@ -616,9 +675,9 @@
     }
   }, { passive: false });
   let vocDrag = null, panDrag = null, scrub = false, noFollowUntil = 0, tapMoved = false, tapLane = 0;
-  const inVocLane = e => {   // 포인터가 "내 목소리" 줄 안에 있나
-    const rect = cv.getBoundingClientRect(), y = e.clientY - rect.top, laneH = (rect.height - 20) / 2;
-    return y >= 20 + laneH;
+  const laneIdx = e => {   // 포인터가 있는 줄: 0 = 반주, 1.. = 보컬 트랙 (눈금자 위는 -1)
+    const rect = cv.getBoundingClientRect(), y = e.clientY - rect.top, laneH = (rect.height - 20) / (1 + tracks.length);
+    return y < 20 ? -1 : Math.min(tracks.length, Math.floor((y - 20) / laneH));
   };
   const updateLoopUI = () => {
     const b = $('loopBtn');
@@ -648,8 +707,9 @@
       if (playing) stopAll();
       scrub = true; seekFromEvent(e); return;
     }
-    tapMoved = false; tapLane = inVocLane(e) ? 1 : 0; lastPtrType = e.pointerType;
-    const hit = inVocLane(e) ? hitClip(e) : null;
+    tapMoved = false; tapLane = laneIdx(e); lastPtrType = e.pointerType;
+    if (tapLane >= 1 && tapLane - 1 !== ai) switchTrack(tapLane - 1);   // 다른 트랙 줄을 누르면 그 트랙이 선택됨
+    const hit = tapLane >= 1 ? hitClip(e) : null;
     if (hit) {   // 분홍 조각: 누르면 선택, 끌면 이동, 양쪽 끝을 끌면 길이 조절
       wasPlaying = playing;
       if (playing) { cursor = Math.min(totalDur(), playFrom + Math.max(0, ctx.currentTime - playT0)); stopAll(); }
@@ -669,7 +729,7 @@
     }
     if (!dragging) {   // 마우스를 올렸을 때: 눈금자는 손가락 모양, 파형 줄은 손바닥 모양
       if (!loopArm && !liveActive) {
-        const hh = (e.clientY - cv.getBoundingClientRect().top >= 20 && inVocLane(e)) ? hitClip(e) : null;
+        const hh = (laneIdx(e) - 1 === ai) ? hitClip(e) : null;
         cv.style.cursor = (e.clientY - cv.getBoundingClientRect().top < 20) ? 'pointer' : hh ? (hh.zone === 'body' ? 'grab' : 'ew-resize') : 'default';
       }
       return;
@@ -741,7 +801,7 @@
   cv.addEventListener('click', e => {   // 빈 트랙을 터치/클릭하면 파일 선택창이 열림
     if (tapMoved || loopArm || liveActive || e.clientY - cv.getBoundingClientRect().top < 20) return;
     if (tapLane === 0 && !backing) $('backFile').click();
-    else if (tapLane === 1 && !clips.length) $('vocalFile').click();
+    else if (tapLane >= 1 && !clips.length) $('vocalFile').click();
   });
   const pointerEnd = e => {
     ptrs.delete(e.pointerId);
@@ -759,7 +819,7 @@
   $('stepBack').addEventListener('click', () => stepCursor(-1));
   $('stepFwd').addEventListener('click', () => stepCursor(1));
   // 트랙 M(음소거) / S(이 트랙만 듣기)
-  [['muteBack', 'muteBack'], ['soloBack', 'soloBack'], ['muteVoc', 'muteVoc'], ['soloVoc', 'soloVoc']].forEach(([id, key]) => {
+  [['muteBack', 'muteBack'], ['soloBack', 'soloBack']].forEach(([id, key]) => {
     $(id).addEventListener('click', () => { trk[key] = !trk[key]; $(id).classList.toggle('on', trk[key]); drawStudio(); });
   });
   // 단축키: 스페이스 = 재생/정지, R = 녹음 시작/끝
@@ -795,7 +855,7 @@
       $('recBtn').click();
     }
   });
-  drawStudio();
+  renderHeads();
 
   // 반주·보컬이 둘 다 나오는 그래프를 만든다. 실시간(AudioContext)과 내보내기(OfflineAudioContext) 모두 사용.
   function makeImpulse(c, seconds, decay) {
@@ -841,32 +901,37 @@
       if (o.loop) { s.loop = true; s.loopStart = o.loop.start; s.loopEnd = o.loop.end; s.start(t0, from); sources.push(s); }
       else if (from < backing.duration) { s.start(t0, from); sources.push(s); }
     }
-    if (vocal) {
+    if (o.tracks.some(t => t.vocal)) {
       const p = o.preset;
-      const s = c.createBufferSource();
-      s.buffer = o.loop ? cropBuffer(c, vocal, o.loop.end, o.offsetMs / 1000) : vocal;
+      const vbus = c.createGain();   // 모든 보컬 트랙이 모이는 곳 → 프리셋 하나가 전부에 걸림
       const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = p.hp;
       const pres = c.createBiquadFilter(); pres.type = 'peaking'; pres.frequency.value = 3500; pres.Q.value = 1; pres.gain.value = p.presence;
       const air = c.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 10000; air.gain.value = p.air;
       const comp = c.createDynamicsCompressor();
       comp.threshold.value = p.thr; comp.ratio.value = p.ratio; comp.knee.value = 12; comp.attack.value = 0.01; comp.release.value = 0.2;
       const vg = c.createGain(); vg.gain.value = o.vocVol;
-      s.connect(hp).connect(pres).connect(air).connect(comp).connect(vg).connect(master);
+      vbus.connect(hp).connect(pres).connect(air).connect(comp).connect(vg).connect(master);
 
       const conv = c.createConvolver(); conv.buffer = makeImpulse(c, p.revSec, p.revDecay);
       const wet = c.createGain(); wet.gain.value = o.reverb * p.revMax * o.vocVol;
       comp.connect(conv).connect(wet).connect(master);
-      Object.assign(gr, { hp, pres, air, comp, vg, conv, wet, impKey: p.revSec + ':' + p.revDecay, c });   // 재생 중 값만 바꿀 수 있게 기억
-
-      // 보컬은 타임라인의 off초 지점에서 시작한다. 재생 시작 위치(from)에 맞춰 시작 시점·위치를 계산
+      Object.assign(gr, { hp, pres, air, comp, vg, conv, wet, impKey: p.revSec + ':' + p.revDecay, c, tg: [] });   // 재생 중 값만 바꿀 수 있게 기억
       const off = o.offsetMs / 1000;
-      if (o.loop) {   // 반복: 위에서 타임라인에 맞춰 잘라 둔 버퍼를 구간 안에서 되감기
-        s.loop = true; s.loopStart = o.loop.start; s.loopEnd = o.loop.end; s.start(t0, from); sources.push(s);
-      } else {
-        const bufOffset = from - off;
-        if (bufOffset >= 0) { if (bufOffset < vocal.duration) { s.start(t0, bufOffset); sources.push(s); } }
-        else { s.start(t0 - bufOffset); sources.push(s); }
-      }
+      o.tracks.forEach((tk, ti) => {
+        if (!tk.vocal) return;
+        const s = c.createBufferSource();
+        s.buffer = o.loop ? cropBuffer(c, tk.vocal, o.loop.end, off) : tk.vocal;
+        const tg = c.createGain(); tg.gain.value = tk.gain; gr.tg[ti] = tg;
+        s.connect(tg).connect(vbus);
+        // 각 트랙은 타임라인의 off초 지점에서 시작한다. 재생 시작 위치(from)에 맞춰 시작 시점·위치를 계산
+        if (o.loop) {   // 반복: 타임라인에 맞춰 잘라 둔 버퍼를 구간 안에서 되감기
+          s.loop = true; s.loopStart = o.loop.start; s.loopEnd = o.loop.end; s.start(t0, from); sources.push(s);
+        } else {
+          const bufOffset = from - off;
+          if (bufOffset >= 0) { if (bufOffset < tk.vocal.duration) { s.start(t0, bufOffset); sources.push(s); } }
+          else { s.start(t0 - bufOffset); sources.push(s); }
+        }
+      });
     }
     if (c === ctx) { gr.offsetMs = o.offsetMs; graph = gr; }
     return sources;
@@ -874,7 +939,7 @@
 
   function mixDuration(o) {
     const b = backing ? backing.duration : 0;
-    const v = vocal ? vocal.duration + Math.max(0, o.offsetMs / 1000) : 0;
+    const v = Math.max(0, ...o.tracks.map(t => t.vocal ? t.vocal.duration + Math.max(0, o.offsetMs / 1000) : 0));
     return Math.max(b, v) + 3;   // 리버브 꼬리 여유
   }
 
@@ -942,7 +1007,7 @@
   }
 
   function refreshButtons() {
-    const hasAny = !!(backing || vocal);
+    syncT(); const hasAny = !!(backing || tracks.some(t => t.vocal));
     $('playMixBtn').disabled = !hasAny;
     $('dlBtn').disabled = !hasAny;
     $('playRawBtn').disabled = !vocal;
@@ -1055,6 +1120,7 @@
     if (countTimer) {   // 카운트인 중에 다시 누르면 취소
       clearTimeout(countTimer); clearInterval(countShow); countTimer = 0; countShow = 0;
       if (recStartBacking) { try { recStartBacking.onended = null; recStartBacking.stop(); } catch (e) {} recStartBacking = null; }
+      recMons.forEach(m => { try { m.stop(); } catch (e) {} }); recMons = [];
       stopMetro();
       if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
       btn.textContent = '● 녹음'; btn.classList.remove('on'); analyser = null;
@@ -1069,6 +1135,7 @@
       if (playing) cursor = Math.min(totalDur(), playFrom + Math.max(0, c.currentTime - playT0));
       stopAll();
       recFrom = (backing && cursor >= backing.duration - 0.5) ? 0 : cursor; if (recFrom !== cursor) { cursor = 0; }
+      recAi = ai;   // 이 트랙에 녹음됨
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
       });
@@ -1080,12 +1147,14 @@
         stream.getTracks().forEach(t => t.stop());
         liveActive = false; analyser = null; drawStudio();
         if (recStartBacking) { try { recStartBacking.stop(); } catch (e) {} recStartBacking = null; }
+        recMons.forEach(m => { try { m.stop(); } catch (e) {} }); recMons = [];
         btn.textContent = '● 녹음'; btn.classList.remove('on');
         try {
           status('녹음을 처리하는 중…');
           const blob = new Blob(chunks, { type: recorder.mimeType });
           const buf = await c.decodeAudioData(await blob.arrayBuffer());
           const lat = Math.min(0.5, (c.outputLatency || 0) + (c.baseLatency || 0));   // 블루투스 등 출력 지연만큼 앞당겨 자동 보정(브라우저가 알려 주는 값)
+          if (tracks[recAi] && ai !== recAi) switchTrack(recAi);
           addClip(buf, Math.max(0, recFrom - lat), '녹음 ' + (++takeNo)); cursor = recFrom;
           status(`녹음 완료 (${buf.duration.toFixed(1)}초). ▶ 재생으로 들어 보고, ✂ 자르기·🗑 삭제·끌어서 이동으로 고칠 수 있어요.`);
         } catch (err) { status('녹음 처리 실패: ' + err.message); }
@@ -1104,6 +1173,15 @@
         s.onended = () => { if (recorder && recorder.state === 'recording') recorder.stop(); };
         recStartBacking = s;
       }
+      // 다른 보컬 트랙(이미 녹음한 것)도 같이 들려 준다 → 더블링·화음 녹음 가능
+      syncT(); recMons = [];
+      tracks.forEach((t, ti) => {
+        if (ti === recAi || !t.vocal || !trackOn(t)) return;
+        const s = c.createBufferSource(); s.buffer = t.vocal; const g = c.createGain(); g.gain.value = t.vol * 0.9; s.connect(g).connect(c.destination);
+        const bo = recFrom - gOff();
+        if (bo >= 0) { if (bo < t.vocal.duration) s.start(tStart, bo); } else s.start(tStart - bo);
+        recMons.push(s);
+      });
       btn.textContent = nCount ? '■ 취소 (카운트인 중)' : '■ 녹음 끝내기'; btn.classList.add('on');
       const go = () => {
         clearInterval(countShow); countTimer = 0; countShow = 0;
@@ -1200,7 +1278,21 @@
     $(i).addEventListener('input', () => { $(v).textContent = $(i).value; drawStudio(); applyLive(); });
   });
   $('preset').addEventListener('change', () => applyLive(true));
-  ['muteBack', 'soloBack', 'muteVoc', 'soloVoc'].forEach(id => $(id).addEventListener('click', () => applyLive(true)));
+  ['muteBack', 'soloBack'].forEach(id => $(id).addEventListener('click', () => applyLive(true)));
+  // 보컬 트랙 머리(이름·M·S·✕·볼륨)
+  $('vocHeads').addEventListener('click', e => {
+    const hd = e.target.closest('.head'); if (!hd) return;
+    const i = Number(hd.dataset.i), a = e.target.dataset.a, t = tracks[i]; if (!t) return;
+    if (a === 'm') { t.mute = !t.mute; e.target.classList.toggle('on', t.mute); drawStudio(); applyLive(true); }
+    else if (a === 's') { t.solo = !t.solo; e.target.classList.toggle('on', t.solo); drawStudio(); applyLive(true); }
+    else if (a === 'x') removeTrack(i);
+    else if (a !== 'v') switchTrack(i);
+  });
+  $('vocHeads').addEventListener('input', e => {
+    if (e.target.dataset.a !== 'v') return;
+    const t = tracks[Number(e.target.closest('.head').dataset.i)]; if (t) { t.vol = e.target.value / 100; applyLive(); }
+  });
+  $('addTrackBtn').addEventListener('click', addTrack);
 
   // 재생 중에 프리셋·슬라이더·M/S를 바꾸면 지금 위치에서 새 설정으로 이어서 재생
   let liveTimer = 0;
@@ -1214,6 +1306,7 @@
       if (g.bg) set(g.bg.gain, o.backVol);
       if (g.vg) {
         set(g.vg.gain, o.vocVol); set(g.wet.gain, o.reverb * p.revMax * o.vocVol);
+        (g.tg || []).forEach((n, i) => { if (n && o.tracks[i]) set(n.gain, o.tracks[i].gain); });
         set(g.hp.frequency, p.hp); set(g.pres.gain, p.presence); set(g.air.gain, p.air);
         set(g.comp.threshold, p.thr); set(g.comp.ratio, p.ratio);
         if (g.impKey !== p.revSec + ':' + p.revDecay) { g.conv.buffer = makeImpulse(g.c, p.revSec, p.revDecay); g.impKey = p.revSec + ':' + p.revDecay; }
