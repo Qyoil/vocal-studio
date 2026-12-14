@@ -53,6 +53,15 @@
   .transport.mini button { font-size:14px; padding:9px 6px; }
   button, canvas#studio, .heads { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; touch-action:manipulation; }
   canvas#studio { touch-action:none; }
+  .card h2.sh { display:flex; justify-content:space-between; align-items:center; }
+  .card h2.sh button { font-size:13px; padding:5px 10px; font-weight:400; }
+  .card.full { position:fixed; inset:0; z-index:100; margin:0; border-radius:0; overflow:auto; display:flex; flex-direction:column; padding:10px 12px; background:var(--bg,#14161a); }
+  .card.full .studio-wrap { flex:1; min-height:130px; }
+  .card.full .heads .head:not(.ruler) { height:auto; flex:1; }
+  .card.full canvas#studio { height:auto; align-self:stretch; }
+  .card.full .warn, .card.full .metrorow .hidefull { display:none; }
+  .card.full h2.sh { margin:0 0 6px; }
+  @media (max-height:520px) { .card.full { padding:6px 10px; } .card.full .transport button { padding:7px 6px; font-size:14px; } .card.full .transport.mini button { padding:5px 6px; font-size:13px; } .card.full .metrorow { margin-top:4px; } .card.full .studio-wrap { min-height:90px; } .card.full h2.sh { display:none; } }
   @media (max-width:520px) { .metrorow { gap:8px; } .metrorow button { padding:9px 10px; } main { padding-left:10px; padding-right:10px; } }
   .transport { margin-top:10px; }
   .transport button { flex:1; font-size:16px; padding:12px 8px; }
@@ -72,8 +81,8 @@
   <h1>🎙️ 보컬 믹스 프로토타입 v0.1</h1>
   <div class="sub">반주 불러오기 → 녹음 → 프리셋 → 들어보기 → 내려받기. 모든 처리는 이 브라우저 안에서만 해요.</div>
 
-  <div class="card">
-    <h2>스튜디오</h2>
+  <div class="card" id="studioCard">
+    <h2 class="sh">스튜디오 <button id="fsBtn" title="전체화면 (F)">⛶ 전체화면</button></h2>
     <div class="studio-wrap">
       <div class="heads">
         <div class="head ruler"></div>
@@ -115,7 +124,7 @@
       <b>녹음</b>: 재생바(세로줄)가 있는 곳부터 녹음돼요. 일부만 다시 녹음하려면 그 앞으로 재생바를 옮기고 ● 녹음을 누르세요(겹치는 부분은 새 녹음으로 바뀌어요).<br>
       <b>편집</b>: 분홍 조각을 누르면 선택, 끌면 이동, 양쪽 끝을 끌면 길이 조절. 재생바 위치에서 ✂ 자르기, 🗑 삭제, ↩ 되돌리기.<br>
       <b>재생바</b>는 위쪽 시간 눈금자를 누르거나 끌어 옮겨요. 파랑 줄을 끌면 화면 이동, 두 손가락으로 벌리면 확대. 🔁 루프는 누른 뒤 파형을 끌어 구간 지정, 다시 누르면 취소. M=음소거, S=이 트랙만 듣기.<br>
-      단축키: 스페이스 재생/정지, 엔터 처음으로, <b>&lt; &gt;</b> 한 박 이동, R 녹음, L 루프, T 자르기, Delete 삭제, Ctrl+Z 되돌리기.
+      단축키: 스페이스 재생/정지, 엔터 처음으로, <b>&lt; &gt;</b> 한 박 이동, R 녹음, L 루프, F 전체화면, T 자르기, Delete 삭제, Ctrl+Z 되돌리기.
     </div>
   </div>
 
@@ -495,6 +504,27 @@
   }
   function kick() { if (!raf) raf = requestAnimationFrame(tick); }
   window.addEventListener('resize', drawStudio);
+  // 전체화면: 스튜디오 카드가 화면을 가득 채움(폰은 가로 고정을 시도). 지원 안 하는 기기(아이폰 등)는 화면 안에서만 크게.
+  function setFull(on) {
+    const card = $('studioCard'); card.classList.toggle('full', on); $('fsBtn').textContent = on ? '⛶ 나가기' : '⛶ 전체화면';
+    document.body.style.overflow = on ? 'hidden' : ''; setTimeout(drawStudio, 50); setTimeout(drawStudio, 300);
+  }
+  async function toggleFull() {
+    const on = !$('studioCard').classList.contains('full');
+    setFull(on);
+    try {
+      if (on) {
+        if (document.documentElement.requestFullscreen && !document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+        if (screen.orientation && screen.orientation.lock && window.innerWidth < 900) { try { await screen.orientation.lock('landscape'); } catch (e) {} }
+      } else {
+        if (screen.orientation && screen.orientation.unlock) { try { screen.orientation.unlock(); } catch (e) {} }
+        if (document.fullscreenElement) await document.exitFullscreen();
+      }
+    } catch (e) {}
+  }
+  $('fsBtn').addEventListener('click', toggleFull);
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && $('studioCard').classList.contains('full')) setFull(false); });
+  window.addEventListener('orientationchange', () => { setTimeout(drawStudio, 200); });
 
   // 파형 클릭 → 그 위치로 재생바 이동 (재생 중이면 거기서부터 다시 재생)
   // 누른 채로 좌우로 끌면 재생바가 따라 움직임(스크럽). 재생 중이었으면 손을 뗀 지점부터 다시 재생.
@@ -706,6 +736,8 @@
       if (was) $('playMixBtn').click(); else status('처음으로 돌아왔어요.');
     } else if (e.key === '<' || e.key === ','|| e.key === '>' || e.key === '.') {
       e.preventDefault(); if (!liveActive) stepCursor(e.key === '<' || e.key === ',' ? -1 : 1);
+    } else if (e.code === 'KeyF') {
+      toggleFull();
     } else if (e.code === 'Delete' || e.code === 'Backspace') {
       e.preventDefault(); if (!liveActive) deleteSelected();
     } else if (e.code === 'KeyT') {
