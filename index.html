@@ -142,6 +142,7 @@
       <select id="micSel" style="flex:1;min-width:140px;width:auto"><option value="">자동 (기기 기본)</option></select>
       <button id="micRefresh" style="padding:6px 10px;font-size:13px" title="마이크 목록을 불러와요 (처음엔 마이크 허용 창이 떠요)">목록 불러오기</button>
     </div>
+    <div class="row" style="margin-top:6px"><label class="chk"><input type="checkbox" id="spkMode"> 🔈 스피커로 들으며 녹음 <span style="color:var(--sub);font-size:12px">(이어폰 없이 폰 스피커로 반주를 틀 때. 반주가 마이크에 덜 섞이지만 음질은 조금 떨어질 수 있어요)</span></label></div>
     <div class="row adv" style="margin-top:6px"><label class="chk"><input type="checkbox" id="fxOn" checked> ✨ 보컬 이펙트 켜기 <span style="color:var(--sub);font-size:12px">(끄면 내 목소리 원음)</span></label></div>
     <div class="row transport mini editrow adv">
       <button id="splitBtn" title="재생바 위치에서 목소리를 둘로 자르기 (T)">✂ 자르기</button>
@@ -1438,7 +1439,7 @@
       stopAll();
       recFrom = (backing && cursor >= backing.duration - 0.5) ? 0 : cursor; if (recFrom !== cursor) { cursor = 0; }
       recAi = ai;   // 이 트랙에 녹음됨
-      const baseAudio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+      const baseAudio = { echoCancellation: $('spkMode').checked, noiseSuppression: false, autoGainControl: false };   // 스피커 모드: 에코 제거 켜서 스피커 반주가 마이크에 덜 들어가게
       const want = $('micSel').value;
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: want ? { ...baseAudio, deviceId: { exact: want } } : baseAudio });
@@ -1643,6 +1644,8 @@
     } catch (e) { console.error(e); status('자동 믹스 중 문제가 생겼어요: ' + e.message); }
     btn.disabled = !(backing && tracks.some(t => t.vocal));
   });
+  try { $('spkMode').checked = localStorage.getItem('vsSpk') === '1'; } catch (e) {}
+  $('spkMode').addEventListener('change', () => { try { localStorage.setItem('vsSpk', $('spkMode').checked ? '1' : '0'); } catch (e) {} status($('spkMode').checked ? '🔈 스피커 모드 켜짐: 다음 녹음부터 에코 제거가 켜져요.' : '스피커 모드 꺼짐: 다음 녹음부터 원음 그대로예요.'); });
   $('backHeadVol').addEventListener('input', () => { $('backVol').value = $('backHeadVol').value; $('backVol').dispatchEvent(new Event('input')); });
   $('backVol').addEventListener('input', () => { $('backHeadVol').value = $('backVol').value; });
 
