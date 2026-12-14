@@ -103,7 +103,7 @@
     <div class="studio-wrap">
       <div class="heads">
         <div class="head ruler"></div>
-        <div class="head"><b>반주</b><span class="adv"><button class="ms m" id="muteBack" title="음소거">M</button><button class="ms s" id="soloBack" title="이 트랙만 듣기">S</button></span></div>
+        <div class="head"><b>반주</b><span class="adv"><button class="ms m" id="muteBack" title="음소거">M</button><button class="ms s" id="soloBack" title="이 트랙만 듣기">S</button></span><input class="adv tvol" id="backHeadVol" type="range" min="0" max="150" value="100" title="반주 볼륨"></div>
         <div id="vocHeads" style="display:contents"></div>
       </div>
       <canvas id="studio"></canvas>
@@ -1293,6 +1293,9 @@
     const t = tracks[Number(e.target.closest('.head').dataset.i)]; if (t) { t.vol = e.target.value / 100; applyLive(); }
   });
   $('addTrackBtn').addEventListener('click', addTrack);
+  // 반주 트랙 머리의 볼륨 = 아래 "반주 볼륨" 슬라이더와 같은 값
+  $('backHeadVol').addEventListener('input', () => { $('backVol').value = $('backHeadVol').value; $('backVol').dispatchEvent(new Event('input')); });
+  $('backVol').addEventListener('input', () => { $('backHeadVol').value = $('backVol').value; });
 
   // 재생 중에 프리셋·슬라이더·M/S를 바꾸면 지금 위치에서 새 설정으로 이어서 재생
   let liveTimer = 0;
