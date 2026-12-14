@@ -65,9 +65,14 @@
   .toprow { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
   #easyHint:empty { display:none; }
   #easyHint { margin:0 0 8px; padding:10px 12px; border-radius:8px; background:#232833; border:1px solid #3a4150; font-size:15px; }
-  #chain { display:flex; justify-content:space-between; gap:4px; margin:12px 0 4px; }
+  #chainHead { display:flex; justify-content:space-between; gap:8px; margin-top:12px; }
+  #chainHead button { padding:7px 12px; font-size:13px; }
+  #chainFx.off { background:#3a3f4b; color:#cfd4dc; }
+  #chain { display:flex; align-items:flex-start; gap:0; margin:10px 0 4px; transition:opacity .2s; }
+  #chain.dim { opacity:.4; }
+  #chain .wire { flex:0 0 8px; height:2px; margin-top:28px; background:repeating-linear-gradient(90deg,#4a7fe0 0 2px,transparent 2px 5px); }
   #chain .slot { flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; background:none; border:none; padding:2px 0; min-width:0; }
-  #chain .ico { width:54px; height:54px; border-radius:50%; border:2px solid #4a5263; background:#1b1f27; display:flex; align-items:center; justify-content:center; font-size:23px; }
+  #chain .ico { width:50px; height:50px; border-radius:50%; border:2px solid #4a5263; background:#1b1f27; display:flex; align-items:center; justify-content:center; font-size:23px; }
   #chain .slot.sel .ico { border-color:var(--accent); box-shadow:0 0 0 3px rgba(255,90,122,.25); }
   #chain .nm { font-size:12px; color:var(--sub); } #chain .vl { font-size:12px; color:#8ab4ff; font-weight:600; white-space:nowrap; }
   #chainOpts { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:6px 0 4px; min-height:0; }
@@ -127,13 +132,16 @@
       <button id="stopBtn" disabled>■ 정지</button>
       <button id="loopBtn" class="adv">🔁 루프</button>
     </div>
-    <div class="easyonly"><div id="chain"></div><div id="chainOpts"></div></div>
+    <div class="easyonly">
+      <div id="chainHead"><button id="chainFx" title="누르면 효과 없이 내 원음만 들려요"></button><button id="chainReset" title="효과를 처음 상태로">↺ 처음처럼</button></div>
+      <div id="chain"></div><div id="chainOpts"></div>
+    </div>
     <div class="row microw" style="margin-top:8px;align-items:center;gap:8px;flex-wrap:wrap">
       <span style="font-size:13px">🎤 마이크</span>
       <select id="micSel" style="flex:1;min-width:140px;width:auto"><option value="">자동 (기기 기본)</option></select>
       <button id="micRefresh" style="padding:6px 10px;font-size:13px" title="마이크 목록을 불러와요 (처음엔 마이크 허용 창이 떠요)">목록 불러오기</button>
     </div>
-    <div class="row" style="margin-top:6px"><label class="chk"><input type="checkbox" id="fxOn" checked> ✨ 보컬 이펙트 켜기 <span style="color:var(--sub);font-size:12px">(끄면 내 목소리 원음)</span></label></div>
+    <div class="row adv" style="margin-top:6px"><label class="chk"><input type="checkbox" id="fxOn" checked> ✨ 보컬 이펙트 켜기 <span style="color:var(--sub);font-size:12px">(끄면 내 목소리 원음)</span></label></div>
     <div class="row transport mini editrow adv">
       <button id="splitBtn" title="재생바 위치에서 목소리를 둘로 자르기 (T)">✂ 자르기</button>
       <button id="delBtn" title="선택한 목소리 조각 지우기 (Delete)">🗑 삭제</button>
@@ -666,7 +674,7 @@
   const slotLabel = sl => { const cur = sl.get(); if (sl.lbl) return sl.lbl(cur); if (sl.gauge) return cur === 0 ? '끔' : cur + '%'; const hit = sl.opts.find(o => o[1] === cur); return hit ? hit[0] : '직접'; };
   function buildChain() {
     const box = $('chain'); if (!box) return;
-    box.innerHTML = SLOTS.map(sl => `<button class="slot" data-id="${sl.id}"><span class="ico">${sl.ico}</span><span class="nm">${sl.nm}</span><span class="vl"></span></button>`).join('');
+    box.innerHTML = SLOTS.map(sl => `<button class="slot" data-id="${sl.id}"><span class="ico">${sl.ico}</span><span class="nm">${sl.nm}</span><span class="vl"></span></button>`).join('<span class="wire"></span>');
     box.onclick = e => { const b = e.target.closest('.slot'); if (!b) return; chainSel = chainSel === b.dataset.id ? null : b.dataset.id; refreshChain(); };
     $('chainOpts').oninput = e => { if (e.target.type !== 'range') return; const sl = SLOTS.find(x => x.id === chainSel); sl.set(Number(e.target.value)); refreshChain(); };
     $('chainOpts').onclick = e => {
@@ -674,8 +682,13 @@
       const sl = SLOTS.find(x => x.id === chainSel), o = sl.opts[Number(b.dataset.i)]; sl.set(o[1]); refreshChain();
     };
   }
+  const DEFAULTS = { tone: 'ballad', ds: 0, eq: 0, echo: 0, verb: 50 };
+  $('chainReset').addEventListener('click', () => { SLOTS.forEach(sl => sl.set(DEFAULTS[sl.id])); refreshChain(); status('효과를 처음 상태로 돌렸어요.'); });
+  $('chainFx').addEventListener('click', () => { $('fxOn').checked = !$('fxOn').checked; $('fxOn').dispatchEvent(new Event('change')); refreshChain(); });
   function refreshChain() {
     const box = $('chain'); if (!box) return;
+    const fx = $('fxOn').checked; box.classList.toggle('dim', !fx);
+    const fb = $('chainFx'), ft = fx ? '✨ 효과 켜짐' : '원음 (효과 꺼짐)'; if (fb.textContent !== ft) fb.textContent = ft; fb.classList.toggle('off', !fx);
     box.querySelectorAll('.slot').forEach(b => {
       const sl = SLOTS.find(x => x.id === b.dataset.id), v = b.querySelector('.vl'), t = slotLabel(sl);
       if (v.textContent !== t) v.textContent = t; b.classList.toggle('sel', b.dataset.id === chainSel);
