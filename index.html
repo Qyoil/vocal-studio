@@ -83,6 +83,24 @@
       <canvas id="studio"></canvas>
     </div>
     <div id="hbar" title="좌우로 끌어서 이동"><div id="hbarIn"></div></div>
+    <div class="row transport">
+      <button id="recBtn" class="rec">● 녹음</button>
+      <button id="playMixBtn" disabled>▶ 재생</button>
+      <button id="stopBtn" disabled>■ 정지</button>
+      <button id="loopBtn">🔁 루프</button>
+    </div>
+    <div class="row transport mini editrow">
+      <button id="splitBtn" title="재생바 위치에서 목소리를 둘로 자르기 (T)">✂ 자르기</button>
+      <button id="delBtn" title="선택한 목소리 조각 지우기 (Delete)">🗑 삭제</button>
+      <button id="undoBtn" title="되돌리기 (Ctrl+Z)">↩</button>
+      <button id="redoBtn" title="다시 하기 (Ctrl+Shift+Z)">↪</button>
+      <label class="chk"><input type="checkbox" id="snapOn" checked> 박에 붙이기</label>
+    </div>
+    <div class="row transport mini">
+      <button id="toStart" title="처음으로 (엔터)">⏮ 처음</button>
+      <button id="stepBack" title="한 박 뒤로 (&lt;)">◀ 한 박</button>
+      <button id="stepFwd" title="한 박 앞으로 (&gt;)">한 박 ▶</button>
+    </div>
     <div class="row metrorow">
       <label class="chk"><b>BPM</b> <input type="number" id="bpm" min="40" max="240" step="0.1" value="100"></label>
       <button id="bpmHalf" title="BPM을 절반으로">½</button>
@@ -93,17 +111,12 @@
       <label class="chk"><input type="checkbox" id="metroOn"> 🥁 메트로놈</label>
       <label class="chk"><input type="checkbox" id="countIn" checked> 카운트인 (4박)</label>
     </div>
-    <div class="row transport mini">
-      <button id="toStart" title="처음으로 (엔터)">⏮ 처음</button>
-      <button id="stepBack" title="한 박 뒤로 (&lt;)">◀ 한 박</button>
-      <button id="stepFwd" title="한 박 앞으로 (&gt;)">한 박 ▶</button>
+    <div class="warn">
+      <b>녹음</b>: 재생바(세로줄)가 있는 곳부터 녹음돼요. 일부만 다시 녹음하려면 그 앞으로 재생바를 옮기고 ● 녹음을 누르세요(겹치는 부분은 새 녹음으로 바뀌어요).<br>
+      <b>편집</b>: 분홍 조각을 누르면 선택, 끌면 이동, 양쪽 끝을 끌면 길이 조절. 재생바 위치에서 ✂ 자르기, 🗑 삭제, ↩ 되돌리기.<br>
+      <b>재생바</b>는 위쪽 시간 눈금자를 누르거나 끌어 옮겨요. 파랑 줄을 끌면 화면 이동, 두 손가락으로 벌리면 확대. 🔁 루프는 누른 뒤 파형을 끌어 구간 지정, 다시 누르면 취소. M=음소거, S=이 트랙만 듣기.<br>
+      단축키: 스페이스 재생/정지, 엔터 처음으로, <b>&lt; &gt;</b> 한 박 이동, R 녹음, L 루프, T 자르기, Delete 삭제, Ctrl+Z 되돌리기.
     </div>
-    <div class="row transport">
-      <button id="playMixBtn" disabled>▶ 재생</button>
-      <button id="stopBtn" disabled>■ 정지</button>
-      <button id="loopBtn">🔁 루프</button>
-    </div>
-    <div class="warn">🔁 <b>루프</b>: 버튼을 누른 뒤 파형 위를 끌어서 반복할 구간을 정해요. 다시 누르면 취소돼요. <b>위쪽 시간 눈금자를 누르거나 끌면 재생바가 움직여요.</b> 파랑(반주) 줄을 끌면 화면이 좌우로 이동하고, <b>분홍색 "내 목소리" 줄을 끌면 목소리 위치가 움직여요</b>(반주와 박자 맞추기). 두 손가락으로 벌리면 확대. M=음소거, S=이 트랙만 듣기. 아래 막대를 끌면 좌우로 이동해요(Ctrl+휠: 확대/축소). 단축키: 스페이스 재생/정지, <b>&lt; &gt;</b> 재생바 한 박씩 이동, R 녹음, L 루프.</div>
   </div>
 
   <div class="card">
@@ -113,12 +126,11 @@
   </div>
 
   <div class="card">
-    <h2>2. 녹음</h2>
+    <h2>2. 목소리 파일 불러오기</h2>
     <div class="row">
-      <button id="recBtn" class="rec">● 녹음 시작</button>
       <button id="playRawBtn" disabled>내 목소리만 듣기</button>
     </div>
-    <label>또는 이미 녹음한 목소리 파일 불러오기 (폰 녹음 앱 파일 등)</label>
+    <label>이미 녹음한 목소리 파일 (폰 녹음 앱 파일 등). 녹음은 스튜디오 아래 ● 녹음 버튼으로 해요.</label>
     <input type="file" id="vocalFile">
   </div>
 
@@ -137,7 +149,7 @@
     <input type="range" id="backVol" min="0" max="150" value="80">
     <label>지연 보정(ms) <span class="val" id="offVal">0</span></label>
     <input type="range" id="offset" min="-2000" max="2000" value="0" step="5">
-    <div class="warn">녹음한 목소리가 반주보다 늦게 들리면 <b>왼쪽(−)</b>으로, 빠르면 오른쪽(+)으로 맞추세요. 스튜디오에서 <b>"내 목소리" 파형을 직접 끌어도</b> 같은 값이 바뀌어요.</div>
+    <div class="warn">녹음한 목소리가 반주보다 늦게 들리면 <b>왼쪽(−)</b>으로, 빠르면 오른쪽(+)으로 맞추세요. 이 값은 목소리 <b>전체</b>를 한꺼번에 밉니다. 조각 하나만 옮기려면 스튜디오에서 분홍 조각을 끌어요.</div>
   </div>
 
   <div class="card">
@@ -179,7 +191,7 @@
 
   // ── 스튜디오 화면 (DAW처럼 트랙 2줄 + 재생바가 오른쪽으로 이동, 녹음 중에는 파형이 쭉 그려짐)
   const cv = $('studio'), g2 = cv.getContext('2d');
-  let backPeaks = null, vocPeaks = null, live = [], liveActive = false;
+  let backPeaks = null, live = [], liveActive = false;
   let recT0 = 0, playT0 = 0, playFrom = 0, cursor = 0, playing = false, raf = 0, analyser = null, anaBuf = null;
   let zoom = 1, viewStart = 0, viewSec = 20;   // 화면에 보이는 길이(초, 기본 20초)·그에 따른 배율, 화면 왼쪽 끝의 시각(초)
   let loopA = null, loopB = null, loopOn = false, playLoop = null;   // 반복 구간(초)
@@ -187,7 +199,104 @@
   const backOn = () => !trk.muteBack && (!(trk.soloBack || trk.soloVoc) || trk.soloBack);
   const vocOn = () => !trk.muteVoc && (!(trk.soloBack || trk.soloVoc) || trk.soloVoc);
 
-  let backName = '반주', vocName = '내 목소리';   // 리전 위에 표시되는 이름
+  let backName = '반주';   // 리전 위에 표시되는 이름
+  // ── 목소리 트랙 = 여러 "조각(clip)". 편집(자르기·삭제·이동·길이 조절)은 조각을 바꾸고,
+  //    재생·내려받기에는 조각들을 하나로 합친 소리(vocal)를 쓴다.
+  let clips = [], selId = null, clipSeq = 0, takeNo = 0, undoStack = [], redoStack = [], recFrom = 0, lastPtrType = 'mouse';
+  const peakCache = new WeakMap();
+  const peaksFor = buf => { let p = peakCache.get(buf); if (!p) { p = peaksOf(buf); peakCache.set(buf, p); } return p; };
+  const gOff = () => Number($('offset').value) / 1000;   // 지연 보정: 목소리 전체를 한꺼번에 미는 값
+  const cloneClips = () => clips.map(c => ({ ...c }));
+  function snap() { undoStack.push({ c: cloneClips(), sel: selId }); if (undoStack.length > 60) undoStack.shift(); redoStack = []; updateEditUI(); }
+  function restoreState(st) { clips = st.c; selId = st.sel; rebuildVocal(); }
+  function undo() {
+    if (!undoStack.length) { status('되돌릴 게 없어요.'); return; }
+    editOp(() => { redoStack.push({ c: cloneClips(), sel: selId }); restoreState(undoStack.pop()); }); status('되돌렸어요.');
+  }
+  function redo() {
+    if (!redoStack.length) { status('다시 할 게 없어요.'); return; }
+    editOp(() => { undoStack.push({ c: cloneClips(), sel: selId }); restoreState(redoStack.pop()); }); status('다시 했어요.');
+  }
+  function flatten() {   // 조각들을 하나의 소리로 합침 (조각 가장자리 5ms는 부드럽게 줄여서 "딱" 소리 방지)
+    if (!clips.length) return null;
+    const sr = clips[0].buf.sampleRate, end = Math.max(...clips.map(c => c.start + c.len));
+    const nch = Math.max(...clips.map(c => c.buf.numberOfChannels));
+    const out = ctx.createBuffer(nch, Math.max(1, Math.ceil(end * sr)), sr);
+    clips.forEach(c => {
+      const s0 = Math.round(c.start * sr), o0 = Math.round(c.off * sr), n = Math.min(Math.round(c.len * sr), c.buf.length - o0), fade = Math.min(Math.round(0.005 * sr), n >> 1);
+      for (let ch = 0; ch < nch; ch++) {
+        const src = c.buf.getChannelData(Math.min(ch, c.buf.numberOfChannels - 1)), dst = out.getChannelData(ch);
+        for (let i = 0; i < n && s0 + i < dst.length; i++) {
+          const g = i < fade ? i / fade : (i > n - fade ? (n - i) / fade : 1);
+          dst[s0 + i] += src[o0 + i] * g;
+        }
+      }
+    });
+    return out;
+  }
+  function rebuildVocal() { vocal = flatten(); refreshButtons(); updateEditUI(); drawStudio(); }
+  function editOp(fn) {   // 재생 중에 편집하면 잠깐 멈췄다가 같은 자리에서 이어서 재생
+    const was = playing && !liveActive;
+    if (was) { cursor = Math.min(totalDur(), playFrom + Math.max(0, ctx.currentTime - playT0)); stopAll(); }
+    fn();
+    if (was) $('playMixBtn').click();
+  }
+  function carve(a, b, keep) {   // [a,b] 구간에 있던 다른 조각 부분을 지움 (새로 놓은/녹음한 조각이 이김)
+    const out = [];
+    clips.forEach(c => {
+      if (c === keep) { out.push(c); return; }
+      const cs = c.start, ce = c.start + c.len;
+      if (ce <= a + 1e-6 || cs >= b - 1e-6) { out.push(c); return; }
+      if (cs < a - 0.02) out.push({ ...c, id: c.id, len: a - cs });
+      if (ce > b + 0.02) out.push({ ...c, id: ++clipSeq, start: b, off: c.off + (b - cs), len: ce - b });
+    });
+    clips = out.sort((x, y) => x.start - y.start);
+  }
+  function addClip(buf, start, name) {
+    snap(); carve(start, start + buf.duration, null);
+    const c = { id: ++clipSeq, buf, start, off: 0, len: buf.duration, name }; clips.push(c); clips.sort((x, y) => x.start - y.start);
+    selId = c.id; rebuildVocal();
+  }
+  function splitAtPlayhead() {
+    const ph = (playing ? playFrom + Math.max(0, ctx.currentTime - playT0) : cursor) - gOff();
+    const c = clips.find(k => k.id === selId && ph > k.start + 0.03 && ph < k.start + k.len - 0.03) || clips.find(k => ph > k.start + 0.03 && ph < k.start + k.len - 0.03);
+    if (!c) { status('재생바가 분홍 조각 안에 있을 때 자를 수 있어요. 위쪽 눈금자를 눌러 재생바를 조각 위로 옮겨 보세요.'); return; }
+    editOp(() => {
+      snap();
+      const right = { ...c, id: ++clipSeq, start: ph, off: c.off + (ph - c.start), len: c.start + c.len - ph };
+      c.len = ph - c.start; clips.push(right); clips.sort((x, y) => x.start - y.start); selId = right.id; rebuildVocal();
+    });
+    status('재생바 위치에서 잘랐어요. 오른쪽 조각이 선택됐어요. (🗑 삭제 / 끌어서 이동)');
+  }
+  function deleteSelected() {
+    const c = clips.find(k => k.id === selId);
+    if (!c) { status('먼저 분홍 조각을 눌러 선택하세요.'); return; }
+    editOp(() => { snap(); clips = clips.filter(k => k !== c); selId = null; rebuildVocal(); });
+    status('지웠어요. (↩ 되돌리기 가능)');
+  }
+  function updateEditUI() {
+    if (!$('undoBtn')) return;
+    $('undoBtn').disabled = !undoStack.length; $('redoBtn').disabled = !redoStack.length;
+    $('splitBtn').disabled = !clips.length; $('delBtn').disabled = !clips.some(k => k.id === selId);
+  }
+  // 조각 찾기: 시각 t(타임라인)에 있는 조각과 가장자리 여부
+  function hitClip(e) {
+    const rect = cv.getBoundingClientRect(), { vd } = clampView(), t = viewStart + (e.clientX - rect.left) / rect.width * vd - gOff();
+    const tol = (e.pointerType === 'touch' ? 16 : 7) / rect.width * vd;
+    for (let i = clips.length - 1; i >= 0; i--) {
+      const c = clips[i], s = c.start, en = c.start + c.len;
+      if (t < s - tol * 0.4 || t > en + tol * 0.4) continue;
+      if (c.len > tol * 3) { if (Math.abs(t - s) <= tol) return { c, zone: 'L', t }; if (Math.abs(t - en) <= tol) return { c, zone: 'R', t }; }
+      if (t >= s && t <= en) return { c, zone: 'body', t };
+    }
+    return null;
+  }
+  const snapT = (tl, bypass) => {   // 박 격자에 붙이기 (타임라인 시각, 화면 10픽셀 안이면)
+    if (bypass || !$('snapOn').checked || !backing) return tl;
+    const { vd } = clampView(), beat = 60 / bpm(), tol = 10 / cv.clientWidth * vd;
+    const t = tl + gOff(), n = beatOffset + Math.round((t - beatOffset) / beat) * beat;
+    return Math.abs(n - t) <= tol ? n - gOff() : tl;
+  };
   let beatOffset = 0;   // 곡의 첫 박 위치(초). 박자 격자·메트로놈의 기준
   const beatsPerBar = 4;
   const bpm = () => Math.max(40, Math.min(240, Number($('bpm').value) || 100));
@@ -213,7 +322,7 @@
 
   function totalDur() {
     const off = Number($('offset').value) / 1000;
-    const el = liveActive ? (ctx.currentTime - recT0) : 0;
+    const el = liveActive ? (recFrom + ctx.currentTime - recT0) : 0;
     return Math.max(10,
       backing ? backing.duration : 0,
       vocal ? vocal.duration + Math.max(0, off) : 0,
@@ -256,7 +365,7 @@
 
     // 재생바 위치 먼저 계산 (확대했을 때 화면이 재생바를 따라가게)
     let ph = cursor, moving = false;
-    if (liveActive) { ph = ctx.currentTime - recT0; moving = true; }
+    if (liveActive) { ph = recFrom + ctx.currentTime - recT0; moving = true; }
     else if (playing) {
       ph = playFrom + Math.max(0, ctx.currentTime - playT0); moving = true;
       if (playLoop && ph >= playLoop.end) ph = playLoop.start + ((ph - playLoop.start) % (playLoop.end - playLoop.start));
@@ -302,14 +411,15 @@
       g2.beginPath(); g2.moveTo(x + r, y); g2.arcTo(x + ww, y, x + ww, y + hh, r); g2.arcTo(x + ww, y + hh, x, y + hh, r);
       g2.arcTo(x, y + hh, x, y, r); g2.arcTo(x, y, x + ww, y, r); g2.closePath();
     };
-    function region(arr, t0, srcDur, l, name, liveMode) {
-      const xa = xOf(t0), xb = xOf(t0 + srcDur);
+    function region(arr, t0, srcDur, rs, re, l, name, liveMode, selected) {
+      const xa = xOf(rs), xb = xOf(re);
       if (xb < 0 || xa > w) return;
       const top = l.y + 2, bot = l.y + laneH - 4, hdr = 14, ra = Math.max(-20, xa), rb = Math.min(w + 20, xb);
       g2.save();
       roundRectPath(ra, top, rb - ra, bot - top, 5); g2.clip();
       g2.fillStyle = l.body; g2.fillRect(ra, top, rb - ra, bot - top);            // 본체 색
       g2.fillStyle = l.head; g2.fillRect(ra, top, rb - ra, hdr);                   // 이름 띠
+      if (selected) { g2.fillStyle = 'rgba(255,255,255,0.28)'; g2.fillRect(ra, top, rb - ra, bot - top); }   // 선택됨
       g2.fillStyle = 'rgba(255,255,255,0.95)'; g2.font = '600 10px system-ui, sans-serif';
       g2.fillText(name, Math.max(ra, 0) + 6, top + 10);
       const mid = (top + hdr + bot) / 2, amp = (bot - top - hdr) / 2 - 3;
@@ -339,13 +449,13 @@
         shape(rm); g2.fillStyle = 'rgba(255,255,255,0.93)'; g2.fill();   // 안쪽층(평균 세기)
       }
       g2.restore();
-      g2.strokeStyle = 'rgba(0,0,0,0.35)'; g2.lineWidth = 1; roundRectPath(ra + 0.5, top + 0.5, rb - ra - 1, bot - top - 1, 5); g2.stroke();   // 테두리
+      g2.strokeStyle = selected ? 'rgba(255,255,255,0.95)' : 'rgba(0,0,0,0.35)'; g2.lineWidth = selected ? 2 : 1; roundRectPath(ra + 0.5, top + 0.5, rb - ra - 1, bot - top - 1, 5); g2.stroke();   // 테두리
     }
     g2.globalAlpha = lanes[0].on ? 1 : 0.3;
-    if (backPeaks && backing) region(backPeaks, 0, backing.duration, lanes[0], backName);
+    if (backPeaks && backing) region(backPeaks, 0, backing.duration, 0, backing.duration, lanes[0], backName);
     g2.globalAlpha = lanes[1].on ? 1 : 0.3;
-    if (vocPeaks && vocal && !liveActive) region(vocPeaks, Number($('offset').value) / 1000, vocal.duration, lanes[1], vocName);
-    if (liveActive) region(null, 0, Math.max(0.2, ctx.currentTime - recT0), lanes[1], '● 녹음 중…', true);
+    if (!liveActive) clips.forEach(c => { const es = c.start + gOff(); region(peaksFor(c.buf), es - c.off, c.buf.duration, es, es + c.len, lanes[1], c.name, false, c.id === selId); });
+    if (liveActive) region(null, 0, 0, recFrom, recFrom + Math.max(0.2, ctx.currentTime - recT0), lanes[1], '● 녹음 중…', true);
     g2.globalAlpha = 1;
     drawGrid();
     if (loopA != null && loopB - loopA > 0) {   // 반복 구간 표시
@@ -355,10 +465,10 @@
       g2.fillStyle = lit ? 'rgba(224,160,48,0.95)' : 'rgba(224,160,48,0.4)'; g2.fillRect(xa, 0, xb - xa, rulerH - 2);
       g2.fillRect(xa, 0, 2, h); g2.fillRect(xb - 2, 0, 2, h);
     }
-    if (!backing && !vocal && !liveActive) {
-      g2.fillStyle = 'rgba(255,255,255,0.55)'; g2.font = '14px system-ui, sans-serif'; g2.textAlign = 'center';
-      g2.fillText('🎵 반주 파일을 여기로 끌어다 놓으세요', w / 2, lanes[0].y + laneH / 2 + 5);
-      g2.fillText('🎤 목소리 파일은 화면 아래쪽에 놓으세요 (또는 아래에서 선택)', w / 2, lanes[1].y + laneH / 2 + 5);
+    if (!liveActive && (!backing || !clips.length)) {   // 빈 트랙: 터치하면 파일 선택, 끌어다 놓아도 됨
+      g2.fillStyle = 'rgba(255,255,255,0.6)'; g2.font = '13px system-ui, sans-serif'; g2.textAlign = 'center';
+      if (!backing) g2.fillText('🎵 반주 파일: 여기를 터치하거나 끌어다 놓으세요', w / 2, lanes[0].y + laneH / 2 + 5);
+      if (!clips.length) g2.fillText('🎤 목소리 파일: 여기를 터치하거나 끌어다 놓으세요', w / 2, lanes[1].y + laneH / 2 + 5);
       g2.textAlign = 'left';
     }
     const xp = xOf(ph);
@@ -375,7 +485,7 @@
     if (liveActive && analyser) {
       analyser.getFloatTimeDomainData(anaBuf);
       let m = 0; for (let i = 0; i < anaBuf.length; i++) { const a = Math.abs(anaBuf[i]); if (a > m) m = a; }
-      live.push({ t: ctx.currentTime - recT0, v: m });
+      live.push({ t: recFrom + ctx.currentTime - recT0, v: m });
     }
     drawStudio();
     raf = (liveActive || playing) ? requestAnimationFrame(tick) : 0;
@@ -426,7 +536,7 @@
       viewStart += (e.shiftKey ? e.deltaY : e.deltaX) / cv.clientWidth * vd; drawStudio();
     }
   }, { passive: false });
-  let vocDrag = null, panDrag = null, scrub = false, noFollowUntil = 0;
+  let vocDrag = null, panDrag = null, scrub = false, noFollowUntil = 0, tapMoved = false, tapLane = 0;
   const inVocLane = e => {   // 포인터가 "내 목소리" 줄 안에 있나
     const rect = cv.getBoundingClientRect(), y = e.clientY - rect.top, laneH = (rect.height - 20) / 2;
     return y >= 20 + laneH;
@@ -443,7 +553,7 @@
     if (liveActive) return;
     ptrs.set(e.pointerId, e.clientX);
     if (ptrs.size === 2) {   // 두 번째 손가락: 하던 끌기는 취소하고 핀치 시작
-      dragging = false; loopDrag = null; vocDrag = null; panDrag = null; scrub = false; noFollowUntil = performance.now() + 4000;
+      dragging = false; loopDrag = null; vocDrag = null; panDrag = null; scrub = false; tapMoved = true; noFollowUntil = performance.now() + 4000;
       const xs = [...ptrs.values()], rect = cv.getBoundingClientRect(), cx = (xs[0] + xs[1]) / 2;
       const { vd } = clampView();
       pinch = { d0: Math.max(10, Math.abs(xs[0] - xs[1])), sec0: viewSec, frac: (cx - rect.left) / rect.width, t0: viewStart + (cx - rect.left) / rect.width * vd };
@@ -459,13 +569,16 @@
       if (playing) stopAll();
       scrub = true; seekFromEvent(e); return;
     }
-    if (inVocLane(e) && vocal) {   // 내 목소리 줄을 끌면 목소리 위치(지연 보정)가 움직임
+    tapMoved = false; tapLane = inVocLane(e) ? 1 : 0; lastPtrType = e.pointerType;
+    const hit = inVocLane(e) ? hitClip(e) : null;
+    if (hit) {   // 분홍 조각: 누르면 선택, 끌면 이동, 양쪽 끝을 끌면 길이 조절
       wasPlaying = playing;
-      if (playing) { cursor = Math.min(totalDur(), playFrom + Math.max(0, ctx.currentTime - playT0)); stopAll(); }   // 끝나면 같은 자리에서 이어서 재생
-      vocDrag = { x0: e.clientX, t0: timeAt(e), off0: Number($('offset').value), moved: false };
-      cv.style.cursor = 'grabbing'; return;
+      if (playing) { cursor = Math.min(totalDur(), playFrom + Math.max(0, ctx.currentTime - playT0)); stopAll(); }
+      selId = hit.c.id; updateEditUI(); drawStudio();
+      vocDrag = { mode: hit.zone, c: hit.c, x0: e.clientX, grab: hit.t - hit.c.start, moved: false };
+      cv.style.cursor = hit.zone === 'body' ? 'grabbing' : 'ew-resize'; return;
     }
-    panDrag = { x0: e.clientX, vs0: viewStart };   // 반주 줄: 손가락으로 끌면 화면이 좌우로 이동 (재생은 그대로)
+    panDrag = { x0: e.clientX, vs0: viewStart, moved: false };   // 반주 줄: 손가락으로 끌면 화면이 좌우로 이동 (재생은 그대로)
     cv.style.cursor = 'grabbing';
   });
   cv.addEventListener('pointermove', e => {
@@ -476,20 +589,28 @@
       clampView(); viewStart = pinch.t0 - pinch.frac * (dur / zoom); clampView(); drawStudio(); return;
     }
     if (!dragging) {   // 마우스를 올렸을 때: 눈금자는 손가락 모양, 파형 줄은 손바닥 모양
-      if (!loopArm && !liveActive) cv.style.cursor = (e.clientY - cv.getBoundingClientRect().top < 20) ? 'pointer' : 'grab';
+      if (!loopArm && !liveActive) {
+        const hh = (e.clientY - cv.getBoundingClientRect().top >= 20 && inVocLane(e)) ? hitClip(e) : null;
+        cv.style.cursor = (e.clientY - cv.getBoundingClientRect().top < 20) ? 'pointer' : hh ? (hh.zone === 'body' ? 'grab' : 'ew-resize') : 'default';
+      }
       return;
     }
     if (panDrag) {
+      if (Math.abs(e.clientX - panDrag.x0) > 5) { panDrag.moved = true; tapMoved = true; }
       const { vd } = clampView();
       viewStart = panDrag.vs0 - (e.clientX - panDrag.x0) / cv.clientWidth * vd; clampView(); noFollowUntil = performance.now() + 4000; drawStudio(); return;
     }
     if (vocDrag) {
-      if (!vocDrag.moved && Math.abs(e.clientX - vocDrag.x0) < 4) return;
-      vocDrag.moved = true;
-      const ms = Math.round((vocDrag.off0 + (timeAt(e) - vocDrag.t0) * 1000) / 5) * 5;
-      const sl = $('offset'), v = Math.max(Number(sl.min), Math.min(Number(sl.max), ms));
-      sl.value = v; $('offVal').textContent = v;
-      status(`목소리 위치: ${v > 0 ? '+' : ''}${v} ms (${v > 0 ? '뒤로' : v < 0 ? '앞으로' : '원래 위치'})`);
+      const d = vocDrag; if (!d.moved && Math.abs(e.clientX - d.x0) < 5) return;
+      if (!d.moved) { d.moved = true; snap(); }
+      const c = d.c, t = timeAt(e) - gOff(), bypass = e.altKey;
+      if (d.mode === 'body') { c.start = Math.max(0, snapT(t - d.grab, bypass)); }
+      else if (d.mode === 'L') {   // 왼쪽 끝: 시작 위치 바꾸기 (원본이 있는 만큼만 늘어남)
+        const end = c.start + c.len, ns = Math.max(c.start - c.off, Math.min(end - 0.05, snapT(t, bypass))), dl = ns - c.start;
+        c.start = ns; c.off += dl; c.len = end - ns;
+      } else {   // 오른쪽 끝: 길이 바꾸기
+        const ne = Math.max(c.start + 0.05, Math.min(c.start + c.buf.duration - c.off, snapT(t, bypass))); c.len = ne - c.start;
+      }
       drawStudio(); return;
     }
     if (loopDrag) {
@@ -502,9 +623,12 @@
   const endDrag = () => {
     if (!dragging) return;
     dragging = false;
-    if (panDrag) { panDrag = null; cv.style.cursor = 'grab'; noFollowUntil = performance.now() + 4000; return; }
+    if (panDrag) { const m = panDrag.moved; panDrag = null; cv.style.cursor = 'default'; noFollowUntil = performance.now() + 4000; if (!m && selId != null) { selId = null; updateEditUI(); drawStudio(); } return; }
     scrub = false;
-    if (vocDrag) { vocDrag = null; cv.style.cursor = 'grab'; }
+    if (vocDrag) {
+      const d = vocDrag; vocDrag = null; cv.style.cursor = 'grab';
+      if (d.moved) { carve(d.c.start, d.c.start + d.c.len, d.c); rebuildVocal(); status(d.mode === 'body' ? '옮겼어요. (↩ 되돌리기 가능)' : '길이를 바꿨어요. (↩ 되돌리기 가능)'); }
+    }
     if (loopDrag) {
       const d = loopDrag; loopDrag = null;
       if (!d.moved) return;   // 구간 지정 모드에서 그냥 클릭한 건 무시 (끌어야 구간이 정해짐)
@@ -535,6 +659,11 @@
       status('파형 위를 끌어서 반복할 구간을 정하세요. (루프 버튼을 다시 누르면 취소)');
     }
   });
+  cv.addEventListener('click', e => {   // 빈 트랙을 터치/클릭하면 파일 선택창이 열림
+    if (tapMoved || loopArm || liveActive || e.clientY - cv.getBoundingClientRect().top < 20) return;
+    if (tapLane === 0 && !backing) $('backFile').click();
+    else if (tapLane === 1 && !clips.length) $('vocalFile').click();
+  });
   const pointerEnd = e => {
     ptrs.delete(e.pointerId);
     if (pinch) { if (ptrs.size < 2) { pinch = null; ptrs.clear(); if (wasPlaying) { wasPlaying = false; $('playMixBtn').click(); } } return; }
@@ -543,6 +672,10 @@
   cv.addEventListener('pointerup', pointerEnd);
   cv.addEventListener('pointercancel', pointerEnd);
   // 화면 버튼: 처음으로 / 한 박 뒤로 / 한 박 앞으로 (키보드 없는 폰용)
+  $('splitBtn').addEventListener('click', splitAtPlayhead);
+  $('delBtn').addEventListener('click', deleteSelected);
+  $('undoBtn').addEventListener('click', undo);
+  $('redoBtn').addEventListener('click', redo);
   $('toStart').addEventListener('click', () => { const was = playing; if (was) stopAll(); cursor = 0; viewStart = 0; drawStudio(); if (was) $('playMixBtn').click(); });
   $('stepBack').addEventListener('click', () => stepCursor(-1));
   $('stepFwd').addEventListener('click', () => stepCursor(1));
@@ -553,7 +686,12 @@
   // 단축키: 스페이스 = 재생/정지, R = 녹음 시작/끝
   document.addEventListener('keydown', e => {
     const tag = (e.target.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'select' || tag === 'textarea' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyZ' || e.code === 'KeyY')) {   // 되돌리기 / 다시 하기
+      e.preventDefault(); if (liveActive) return;
+      if (e.code === 'KeyY' || e.shiftKey) redo(); else undo(); return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'Space') {
       e.preventDefault(); if (document.activeElement) document.activeElement.blur();
       if (playing) $('stopBtn').click(); else if (!$('playMixBtn').disabled && !liveActive) $('playMixBtn').click();
@@ -565,6 +703,10 @@
       if (was) $('playMixBtn').click(); else status('처음으로 돌아왔어요.');
     } else if (e.key === '<' || e.key === ','|| e.key === '>' || e.key === '.') {
       e.preventDefault(); if (!liveActive) stepCursor(e.key === '<' || e.key === ',' ? -1 : 1);
+    } else if (e.code === 'Delete' || e.code === 'Backspace') {
+      e.preventDefault(); if (!liveActive) deleteSelected();
+    } else if (e.code === 'KeyT') {
+      e.preventDefault(); if (!liveActive) splitAtPlayhead();
     } else if (e.code === 'KeyL') {
       e.preventDefault(); $('loopBtn').click();
     } else if (e.code === 'KeyR') {
@@ -800,10 +942,9 @@
     try {
       const c = await getCtx();
       status('목소리 파일을 읽는 중…');
-      vocal = await c.decodeAudioData(await f.arrayBuffer()); vocName = (f.name || '내 목소리').replace(/\.[^.]+$/, '');
-      vocPeaks = peaksOf(vocal); drawStudio();
-      status(`목소리 준비 완료 (${vocal.duration.toFixed(1)}초)`);
-      refreshButtons();
+      const buf = await c.decodeAudioData(await f.arrayBuffer());
+      snap(); clips = [{ id: ++clipSeq, buf, start: 0, off: 0, len: buf.duration, name: (f.name || '내 목소리').replace(/\.[^.]+$/, '') }]; selId = null; rebuildVocal();
+      status(`목소리 준비 완료 (${buf.duration.toFixed(1)}초). 분홍 조각을 눌러 선택·이동하고 ✂ 자르기로 편집해 보세요.`);
     } catch (err) { status('목소리 파일을 읽지 못했어요 (오디오 파일인지 확인): ' + err.message); }
   }
   $('backFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) loadBacking(f); });
@@ -835,7 +976,7 @@
       if (recStartBacking) { try { recStartBacking.onended = null; recStartBacking.stop(); } catch (e) {} recStartBacking = null; }
       stopMetro();
       if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
-      btn.textContent = '● 녹음 시작'; btn.classList.remove('on'); analyser = null;
+      btn.textContent = '● 녹음'; btn.classList.remove('on'); analyser = null;
       status('녹음을 취소했어요.'); return;
     }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {   // 파일로 연 페이지(file://)나 http 주소: 브라우저가 마이크를 막음
@@ -844,7 +985,9 @@
     }
     try {
       const c = await getCtx();
+      if (playing) cursor = Math.min(totalDur(), playFrom + Math.max(0, c.currentTime - playT0));
       stopAll();
+      recFrom = (backing && cursor >= backing.duration - 0.5) ? 0 : cursor; if (recFrom !== cursor) { cursor = 0; }
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
       });
@@ -856,14 +999,13 @@
         stream.getTracks().forEach(t => t.stop());
         liveActive = false; analyser = null; drawStudio();
         if (recStartBacking) { try { recStartBacking.stop(); } catch (e) {} recStartBacking = null; }
-        btn.textContent = '● 녹음 시작'; btn.classList.remove('on');
+        btn.textContent = '● 녹음'; btn.classList.remove('on');
         try {
           status('녹음을 처리하는 중…');
           const blob = new Blob(chunks, { type: recorder.mimeType });
-          vocal = await c.decodeAudioData(await blob.arrayBuffer()); vocName = '내 녹음';
-          vocPeaks = peaksOf(vocal); drawStudio();
-          status(`녹음 완료 (${vocal.duration.toFixed(1)}초). 아래에서 믹스를 들어 보세요.`);
-          refreshButtons();
+          const buf = await c.decodeAudioData(await blob.arrayBuffer());
+          addClip(buf, recFrom, '녹음 ' + (++takeNo)); cursor = recFrom;
+          status(`녹음 완료 (${buf.duration.toFixed(1)}초). ▶ 재생으로 들어 보고, ✂ 자르기·🗑 삭제·끌어서 이동으로 고칠 수 있어요.`);
         } catch (err) { status('녹음 처리 실패: ' + err.message); }
       };
       const micSrc = c.createMediaStreamSource(stream);
@@ -876,7 +1018,7 @@
       if (backing) {   // 반주를 같이 튼다 (모니터링 없이 반주만)
         const s = c.createBufferSource(); s.buffer = backing;
         const g = c.createGain(); g.gain.value = $('backVol').value / 100;
-        s.connect(g).connect(c.destination); s.start(tStart);
+        s.connect(g).connect(c.destination); s.start(tStart, Math.min(recFrom, backing.duration - 0.01));
         s.onended = () => { if (recorder && recorder.state === 'recording') recorder.stop(); };
         recStartBacking = s;
       }
@@ -885,9 +1027,9 @@
         clearInterval(countShow); countTimer = 0; countShow = 0;
         if (!stream) return;
         recorder.start(); recT0 = c.currentTime; live = []; liveActive = true; kick();
-        if ($('metroOn').checked) startMetro(c, recT0, 0, null);
+        if ($('metroOn').checked) startMetro(c, recT0, recFrom, null);
         btn.textContent = '■ 녹음 끝내기';
-        status('녹음 중… (반주가 끝나면 자동으로 멈춰요)');
+        status(`녹음 중… ${fmtT(recFrom)} 부터 (반주가 끝나면 자동으로 멈춰요, ■ 녹음 끝내기로 멈출 수도 있어요)`);
       };
       if (nCount) {
         const left = () => Math.max(0, Math.ceil((tStart - c.currentTime) / beat - 1e-6));
