@@ -123,6 +123,7 @@
       <select id="micSel" style="flex:1;min-width:140px;width:auto"><option value="">자동 (기기 기본)</option></select>
       <button id="micRefresh" style="padding:6px 10px;font-size:13px" title="마이크 목록을 불러와요 (처음엔 마이크 허용 창이 떠요)">목록 불러오기</button>
     </div>
+    <div class="row" style="margin-top:6px"><label class="chk"><input type="checkbox" id="fxOn" checked> ✨ 보컬 이펙트 켜기 <span style="color:var(--sub);font-size:12px">(끄면 내 목소리 원음)</span></label></div>
     <div class="row transport mini editrow adv">
       <button id="splitBtn" title="재생바 위치에서 목소리를 둘로 자르기 (T)">✂ 자르기</button>
       <button id="delBtn" title="선택한 목소리 조각 지우기 (Delete)">🗑 삭제</button>
@@ -223,7 +224,7 @@
   let recorder = null, stream = null, chunks = [], recStartBacking = null;
   let active = [];   // 재생 중인 소스들
 
-  const VOC_MAKEUP = 1.6;   // 컴프레서가 줄인 소리를 보충(약 +4dB). 슬라이더 100 = 기준
+  const VOC_MAKEUP = 1.4;   // 컴프레서가 줄인 소리를 보충(약 +4dB). 슬라이더 100 = 기준
   const PRESETS = {
     ballad: { hp: 90,  presence: 2.5, air: 3.0, thr: -24, ratio: 3,   revSec: 2.6, revDecay: 2.2, revMax: 0.55 },
     pop:    { hp: 110, presence: 4.0, air: 4.5, thr: -22, ratio: 3.5, revSec: 1.6, revDecay: 2.6, revMax: 0.40 },
@@ -237,6 +238,7 @@
     preset: PRESETS[$('preset').value],
     reverb: $('reverb').value / 100,
     vocVol: $('vocVol').value / 100 * VOC_MAKEUP,
+    fx: $('fxOn').checked,
     tracks: (syncT(), tracks.map(t => ({ vocal: t.vocal, gain: t.vol * (trackOn(t) ? 1 : 0) }))),
     backVol: $('backVol').value / 100 * (backOn() ? 1 : 0),
     delay: $('delayMix').value / 100, delayBeat: Number($('delayBeat').value), beatSec: 60 / bpm(),
@@ -269,7 +271,7 @@
   const peakCache = new WeakMap();
   const peaksFor = buf => { let p = peakCache.get(buf); if (!p) { p = peaksOf(buf); peakCache.set(buf, p); } return p; };
   // 너무 작게 녹음/저장된 소리는 최대치가 0.7쯤 되도록 키운다(최대 8배). 이미 큰 소리는 그대로.
-  const normGain = buf => { let m = 0; for (let ch = 0; ch < buf.numberOfChannels; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < d.length; i += 3) { const a = Math.abs(d[i]); if (a > m) m = a; } } return (m > 0.005 && m < 0.5) ? Math.min(8, 0.7 / m) : 1; };
+  const normGain = buf => { let m = 0; for (let ch = 0; ch < buf.numberOfChannels; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < d.length; i += 3) { const a = Math.abs(d[i]); if (a > m) m = a; } } return (m > 0.005 && m < 0.5) ? Math.min(8, 0.5 / m) : 1; };
   const gOff = () => Number($('offset').value) / 1000;   // 지연 보정: 목소리 전체를 한꺼번에 미는 값
   function syncT() { const t = tracks[ai]; t.clips = clips; t.sel = selId; t.vocal = vocal; }
   function loadT(i) { ai = i; const t = tracks[i]; clips = t.clips; selId = t.sel; vocal = t.vocal; }
@@ -929,6 +931,10 @@
     if (o.tracks.some(t => t.vocal)) {
       const p = o.preset;
       const vbus = c.createGain();   // 모든 보컬 트랙이 모이는 곳 → 프리셋 하나가 전부에 걸림
+      if (!o.fx) {   // 이펙트 끔: 이퀄라이저·컴프·리버브·에코 없이 원음
+        const vg0 = c.createGain(); vg0.gain.value = o.vocVol / VOC_MAKEUP; vbus.connect(vg0).connect(master);
+        Object.assign(gr, { vg: vg0, tg: [], fx: false, c });
+      } else {
       const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = p.hp;
       const pres = c.createBiquadFilter(); pres.type = 'peaking'; pres.frequency.value = 3500; pres.Q.value = 1; pres.gain.value = p.presence;
       const air = c.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 10000; air.gain.value = p.air;
@@ -958,7 +964,8 @@
       const conv = c.createConvolver(); conv.buffer = makeImpulse(c, p.revSec, p.revDecay);
       const wet = c.createGain(); wet.gain.value = o.reverb * p.revMax * o.vocVol;
       comp.connect(conv).connect(wet).connect(master);
-      Object.assign(gr, { hp, pres, air, comp, vg, conv, wet, eqL, eqM, eqH, dsC, dsSh, dly, dg, impKey: p.revSec + ':' + p.revDecay, c, tg: [] });   // 재생 중 값만 바꿀 수 있게 기억
+      Object.assign(gr, { hp, pres, air, comp, vg, conv, wet, eqL, eqM, eqH, dsC, dsSh, dly, dg, impKey: p.revSec + ':' + p.revDecay, c, tg: [], fx: true });   // 재생 중 값만 바꿀 수 있게 기억
+      }
       const off = o.offsetMs / 1000;
       o.tracks.forEach((tk, ti) => {
         if (!tk.vocal) return;
@@ -1156,6 +1163,37 @@
     if (zoneOf(e) === 'back') loadBacking(fs[0]); else loadVocal(fs[0]);
   });
 
+  // 녹음기: 가능하면 AudioWorklet으로 "압축 없는 원음(PCM)"을 그대로 받는다 (아이폰 기본 MediaRecorder는 압축돼서 음질이 깨질 수 있음)
+  let workletReady = null;
+  async function makeRecorder(c, stream) {
+    try {
+      if (!c.audioWorklet || !window.AudioWorkletNode) throw new Error('no worklet');
+      if (!workletReady) {
+        const code = "class RecProc extends AudioWorkletProcessor { constructor(){ super(); this.on=false; this.port.onmessage=e=>{ if(e.data==='start') this.on=true; else if(e.data==='stop'){ this.on=false; this.port.postMessage({done:true}); } }; } process(inputs){ const ch=inputs[0]&&inputs[0][0]; if(this.on&&ch) this.port.postMessage(ch.slice()); return true; } } registerProcessor('rec-proc', RecProc);";
+        workletReady = c.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'application/javascript' })));
+      }
+      await workletReady;
+      const src = c.createMediaStreamSource(stream);
+      const node = new AudioWorkletNode(c, 'rec-proc', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
+      const mute = c.createGain(); mute.gain.value = 0;
+      src.connect(node); node.connect(mute).connect(c.destination);
+      const parts = [];
+      const rec = { state: 'inactive', kind: '무압축 원음', onstop: null,
+        start() { parts.length = 0; node.port.postMessage('start'); this.state = 'recording'; },
+        stop() { if (this.state !== 'recording') return; this.state = 'stopping'; node.port.postMessage('stop'); },
+        pcm() { let n = 0; parts.forEach(q => n += q.length); const b = c.createBuffer(1, Math.max(1, n), c.sampleRate); const d = b.getChannelData(0); let o = 0; parts.forEach(q => { d.set(q, o); o += q.length; }); return b; } };
+      node.port.onmessage = e => {
+        if (e.data && e.data.done) { rec.state = 'inactive'; try { src.disconnect(); node.disconnect(); } catch (x) {} if (rec.onstop) rec.onstop(); }
+        else parts.push(e.data);
+      };
+      return rec;
+    } catch (err) {   // 지원 안 하는 기기: 예전 방식(압축 녹음)
+      let r; try { r = new MediaRecorder(stream, { audioBitsPerSecond: 256000 }); } catch (x) { r = new MediaRecorder(stream); }
+      r.ondataavailable = ev => { if (ev.data.size) chunks.push(ev.data); }; r.kind = '압축(AAC)';
+      return r;
+    }
+  }
+
   // 마이크 목록 (아이폰 등에서 "폰 내장 마이크"를 직접 골라 볼 수 있게)
   async function refreshMics(ask) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) { status('이 주소에서는 마이크 목록을 볼 수 없어요 (https 주소에서만 돼요).'); return; }
@@ -1207,8 +1245,7 @@
       const micLabel = (stream.getAudioTracks()[0] && stream.getAudioTracks()[0].label) || '이름 모름';
       refreshMics(false);
       chunks = [];
-      recorder = new MediaRecorder(stream);
-      recorder.ondataavailable = ev => { if (ev.data.size) chunks.push(ev.data); };
+      recorder = await makeRecorder(c, stream);
       recorder.onstop = async () => {
         stopMetro();
         stream.getTracks().forEach(t => t.stop());
@@ -1218,8 +1255,7 @@
         btn.textContent = '● 녹음'; btn.classList.remove('on');
         try {
           status('녹음을 처리하는 중…');
-          const blob = new Blob(chunks, { type: recorder.mimeType });
-          const buf = await c.decodeAudioData(await blob.arrayBuffer());
+          const buf = recorder.pcm ? recorder.pcm() : await c.decodeAudioData(await new Blob(chunks, { type: recorder.mimeType }).arrayBuffer());
           const lat = Math.min(0.5, (c.outputLatency || 0) + (c.baseLatency || 0));   // 블루투스 등 출력 지연만큼 앞당겨 자동 보정(브라우저가 알려 주는 값)
           if (tracks[recAi] && ai !== recAi) switchTrack(recAi);
           addClip(buf, Math.max(0, recFrom - lat), '녹음 ' + (++takeNo)); cursor = recFrom;
@@ -1256,7 +1292,7 @@
         recorder.start(); recT0 = c.currentTime; live = []; liveActive = true; kick();
         if ($('metroOn').checked) startMetro(c, recT0, recFrom, null);
         btn.textContent = '■ 녹음 끝내기';
-        status(`녹음 중… ${fmtT(recFrom)} 부터 · 쓰는 마이크: ${micLabel}`);
+        status(`녹음 중… ${fmtT(recFrom)} 부터 · 쓰는 마이크: ${micLabel} · 녹음방식: ${recorder.kind || '압축'}`);
       };
       if (nCount) {
         const left = () => Math.max(0, Math.ceil((tStart - c.currentTime) / beat - 1e-6));
@@ -1346,6 +1382,7 @@
   });
   $('preset').addEventListener('change', () => applyLive(true));
   $('delayBeat').addEventListener('change', () => applyLive(true));
+  $('fxOn').addEventListener('change', () => { applyLive(true); status($('fxOn').checked ? '이펙트를 켰어요.' : '이펙트를 껐어요. 지금 들리는 건 내 목소리 원음이에요.'); });
   ['muteBack', 'soloBack'].forEach(id => $(id).addEventListener('click', () => applyLive(true)));
   // 보컬 트랙 머리(이름·M·S·✕·볼륨)
   $('vocHeads').addEventListener('click', e => {
@@ -1372,15 +1409,18 @@
     clearTimeout(liveTimer);
     // 지연 보정(목소리 위치)이 아닌 설정은 소리를 끊지 않고 값만 바꾼다. 반주는 전혀 건드리지 않음
     const o = readOpts(), g = graph;
-    if (g && g.offsetMs === o.offsetMs) {
+    if (g && g.offsetMs === o.offsetMs && g.fx === o.fx) {
       const t = ctx.currentTime, set = (param, v) => param.setTargetAtTime(v, t, 0.015), p = o.preset;
       if (g.bg) set(g.bg.gain, o.backVol);
       if (g.vg) {
-        set(g.vg.gain, o.vocVol); set(g.wet.gain, o.reverb * p.revMax * o.vocVol);
+        set(g.vg.gain, g.fx ? o.vocVol : o.vocVol / VOC_MAKEUP);
+        if (g.fx) {
+        set(g.wet.gain, o.reverb * p.revMax * o.vocVol);
         if (g.eqL) { set(g.eqL.gain, o.eq[0]); set(g.eqM.gain, o.eq[1]); set(g.eqH.gain, o.eq[2]); }
         if (g.dsSh) set(g.dsSh.gain, -6 * o.deess);
         if (g.dsC) { set(g.dsC.threshold, -10 - 34 * o.deess); set(g.dsC.ratio, 1 + 19 * o.deess); }
         if (g.dg) { set(g.dg.gain, o.delay * 0.7 * o.vocVol); set(g.dly.delayTime, Math.min(2.4, o.beatSec * o.delayBeat)); }
+        }
         (g.tg || []).forEach((n, i) => { if (n && o.tracks[i]) set(n.gain, o.tracks[i].gain); });
         set(g.hp.frequency, p.hp); set(g.pres.gain, p.presence); set(g.air.gain, p.air);
         set(g.comp.threshold, p.thr); set(g.comp.ratio, p.ratio);
