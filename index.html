@@ -145,8 +145,8 @@
     <input type="range" id="reverb" min="0" max="100" value="50">
     <label>보컬 볼륨 <span class="val" id="vocVal">100</span></label>
     <input type="range" id="vocVol" min="0" max="150" value="100">
-    <label>반주 볼륨 <span class="val" id="backVal">80</span></label>
-    <input type="range" id="backVol" min="0" max="150" value="80">
+    <label>반주 볼륨 <span class="val" id="backVal">100</span></label>
+    <input type="range" id="backVol" min="0" max="150" value="100">
     <label>지연 보정(ms) <span class="val" id="offVal">0</span></label>
     <input type="range" id="offset" min="-2000" max="2000" value="0" step="5">
     <div class="warn">녹음한 목소리가 반주보다 늦게 들리면 <b>왼쪽(−)</b>으로, 빠르면 오른쪽(+)으로 맞추세요. 이 값은 목소리 <b>전체</b>를 한꺼번에 밉니다. 조각 하나만 옮기려면 스튜디오에서 분홍 조각을 끌어요.</div>
@@ -171,6 +171,7 @@
   let recorder = null, stream = null, chunks = [], recStartBacking = null;
   let active = [];   // 재생 중인 소스들
 
+  const VOC_MAKEUP = 1.6;   // 컴프레서가 줄인 소리를 보충(약 +4dB). 슬라이더 100 = 기준
   const PRESETS = {
     ballad: { hp: 90,  presence: 2.5, air: 3.0, thr: -24, ratio: 3,   revSec: 2.6, revDecay: 2.2, revMax: 0.55 },
     pop:    { hp: 110, presence: 4.0, air: 4.5, thr: -22, ratio: 3.5, revSec: 1.6, revDecay: 2.6, revMax: 0.40 },
@@ -183,7 +184,7 @@
   const readOpts = () => ({
     preset: PRESETS[$('preset').value],
     reverb: $('reverb').value / 100,
-    vocVol: $('vocVol').value / 100 * (vocOn() ? 1 : 0),
+    vocVol: $('vocVol').value / 100 * VOC_MAKEUP * (vocOn() ? 1 : 0),
     backVol: $('backVol').value / 100 * (backOn() ? 1 : 0),
     offsetMs: Number($('offset').value),
     loop: (loopOn && loopA != null && loopB - loopA >= 0.3) ? { start: loopA, end: loopB } : null,
@@ -205,6 +206,8 @@
   let clips = [], selId = null, clipSeq = 0, takeNo = 0, undoStack = [], redoStack = [], recFrom = 0, lastPtrType = 'mouse';
   const peakCache = new WeakMap();
   const peaksFor = buf => { let p = peakCache.get(buf); if (!p) { p = peaksOf(buf); peakCache.set(buf, p); } return p; };
+  // 너무 작게 녹음/저장된 소리는 최대치가 0.7쯤 되도록 키운다(최대 8배). 이미 큰 소리는 그대로.
+  const normGain = buf => { let m = 0; for (let ch = 0; ch < buf.numberOfChannels; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < d.length; i += 3) { const a = Math.abs(d[i]); if (a > m) m = a; } } return (m > 0.005 && m < 0.5) ? Math.min(8, 0.7 / m) : 1; };
   const gOff = () => Number($('offset').value) / 1000;   // 지연 보정: 목소리 전체를 한꺼번에 미는 값
   const cloneClips = () => clips.map(c => ({ ...c }));
   function snap() { undoStack.push({ c: cloneClips(), sel: selId }); if (undoStack.length > 60) undoStack.shift(); redoStack = []; updateEditUI(); }
@@ -228,7 +231,7 @@
         const src = c.buf.getChannelData(Math.min(ch, c.buf.numberOfChannels - 1)), dst = out.getChannelData(ch);
         for (let i = 0; i < n && s0 + i < dst.length; i++) {
           const g = i < fade ? i / fade : (i > n - fade ? (n - i) / fade : 1);
-          dst[s0 + i] += src[o0 + i] * g;
+          dst[s0 + i] += src[o0 + i] * g * (c.gain || 1);
         }
       }
     });
@@ -254,7 +257,7 @@
   }
   function addClip(buf, start, name) {
     snap(); carve(start, start + buf.duration, null);
-    const c = { id: ++clipSeq, buf, start, off: 0, len: buf.duration, name }; clips.push(c); clips.sort((x, y) => x.start - y.start);
+    const c = { id: ++clipSeq, buf, start, off: 0, len: buf.duration, name, gain: normGain(buf) }; clips.push(c); clips.sort((x, y) => x.start - y.start);
     selId = c.id; rebuildVocal();
   }
   function splitAtPlayhead() {
@@ -745,11 +748,11 @@
     const sources = [], gr = {};
     // 마지막에 리미터(볼륨이 튀어도 깨지지 않게 눌러 주는 장치)를 둔다
     const limiter = c.createDynamicsCompressor();
-    limiter.threshold.value = -3; limiter.knee.value = 0; limiter.ratio.value = 20;
+    limiter.threshold.value = -1; limiter.knee.value = 0; limiter.ratio.value = 20;
     limiter.attack.value = 0.003; limiter.release.value = 0.1;
     limiter.connect(dest);
     const master = c.createGain();
-    master.gain.value = 0.9;
+    master.gain.value = 1.0;
     master.connect(limiter);
 
     if (backing) {
@@ -943,7 +946,7 @@
       const c = await getCtx();
       status('목소리 파일을 읽는 중…');
       const buf = await c.decodeAudioData(await f.arrayBuffer());
-      snap(); clips = [{ id: ++clipSeq, buf, start: 0, off: 0, len: buf.duration, name: (f.name || '내 목소리').replace(/\.[^.]+$/, '') }]; selId = null; rebuildVocal();
+      snap(); clips = [{ id: ++clipSeq, buf, gain: normGain(buf), start: 0, off: 0, len: buf.duration, name: (f.name || '내 목소리').replace(/\.[^.]+$/, '') }]; selId = null; rebuildVocal();
       status(`목소리 준비 완료 (${buf.duration.toFixed(1)}초). 분홍 조각을 눌러 선택·이동하고 ✂ 자르기로 편집해 보세요.`);
     } catch (err) { status('목소리 파일을 읽지 못했어요 (오디오 파일인지 확인): ' + err.message); }
   }
@@ -1004,7 +1007,8 @@
           status('녹음을 처리하는 중…');
           const blob = new Blob(chunks, { type: recorder.mimeType });
           const buf = await c.decodeAudioData(await blob.arrayBuffer());
-          addClip(buf, recFrom, '녹음 ' + (++takeNo)); cursor = recFrom;
+          const lat = Math.min(0.5, (c.outputLatency || 0) + (c.baseLatency || 0));   // 블루투스 등 출력 지연만큼 앞당겨 자동 보정(브라우저가 알려 주는 값)
+          addClip(buf, Math.max(0, recFrom - lat), '녹음 ' + (++takeNo)); cursor = recFrom;
           status(`녹음 완료 (${buf.duration.toFixed(1)}초). ▶ 재생으로 들어 보고, ✂ 자르기·🗑 삭제·끌어서 이동으로 고칠 수 있어요.`);
         } catch (err) { status('녹음 처리 실패: ' + err.message); }
       };
@@ -1017,7 +1021,7 @@
       for (let i = 0; i < nCount; i++) clickAt(c, tStart - (nCount - i) * beat, i === 0);
       if (backing) {   // 반주를 같이 튼다 (모니터링 없이 반주만)
         const s = c.createBufferSource(); s.buffer = backing;
-        const g = c.createGain(); g.gain.value = $('backVol').value / 100;
+        const g = c.createGain(); g.gain.value = $('backVol').value / 100 * (backOn() ? 1 : 0);   // M/S(음소거·솔로)를 녹음 중에도 따름
         s.connect(g).connect(c.destination); s.start(tStart, Math.min(recFrom, backing.duration - 0.01));
         s.onended = () => { if (recorder && recorder.state === 'recording') recorder.stop(); };
         recStartBacking = s;
