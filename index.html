@@ -70,11 +70,11 @@
   #chainFx.off { background:#3a3f4b; color:#cfd4dc; }
   #chain { display:flex; align-items:flex-start; gap:0; margin:10px 0 4px; transition:opacity .2s; }
   #chain.dim { opacity:.4; }
-  #chain .wire { flex:0 0 8px; height:2px; margin-top:28px; background:repeating-linear-gradient(90deg,#4a7fe0 0 2px,transparent 2px 5px); }
+  #chain .wire { flex:0 0 6px; height:2px; margin-top:24px; background:repeating-linear-gradient(90deg,#4a7fe0 0 2px,transparent 2px 5px); }
   #chain .slot { flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; background:none; border:none; padding:2px 0; min-width:0; }
-  #chain .ico { width:50px; height:50px; border-radius:50%; border:2px solid #4a5263; background:#1b1f27; display:flex; align-items:center; justify-content:center; font-size:23px; }
+  #chain .ico { width:44px; height:44px; border-radius:50%; border:2px solid #4a5263; background:#1b1f27; display:flex; align-items:center; justify-content:center; font-size:20px; }
   #chain .slot.sel .ico { border-color:var(--accent); box-shadow:0 0 0 3px rgba(255,90,122,.25); }
-  #chain .nm { font-size:12px; color:var(--sub); } #chain .vl { font-size:12px; color:#8ab4ff; font-weight:600; white-space:nowrap; }
+  #chain .nm { font-size:11px; color:var(--sub); } #chain .vl { font-size:11px; color:#8ab4ff; font-weight:600; white-space:nowrap; }
   #chainOpts { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:6px 0 4px; min-height:0; }
   #chainOpts:empty { display:none; }
   #chainOpts button { padding:10px 14px; font-size:15px; }
@@ -198,6 +198,8 @@
     </select>
     <label class="adv">리버브(울림) <span class="val" id="revVal">50</span></label>
     <input class="adv" type="range" id="reverb" min="0" max="100" value="50">
+    <label class="adv">다듬기(압축: 소리 크기를 고르게) <span class="val" id="cmpVal">50</span></label>
+    <input class="adv" type="range" id="compAmt" min="0" max="100" value="50">
     <label class="adv">에코(메아리) <span class="val" id="dlyVal">0</span></label>
     <input class="adv" type="range" id="delayMix" min="0" max="100" value="0">
     <div class="adv"><label>에코 간격</label>
@@ -241,6 +243,8 @@
   let recorder = null, stream = null, chunks = [], recStartBacking = null;
   let active = [];   // 재생 중인 소스들
 
+  // 다듬기(압축): 50 = 프리셋 그대로, 0 = 압축 없음, 100 = 프리셋의 두 배로 세게
+  const compRatio = (p, a) => Math.max(1, 1 + (p.ratio - 1) * a / 50), compThr = (p, a) => p.thr + (50 - a) * 0.2;
   const VOC_MAKEUP = 1.4;   // 컴프레서가 줄인 소리를 보충(약 +4dB). 슬라이더 100 = 기준
   const PRESETS = {
     ballad: { hp: 90,  presence: 2.5, air: 3.0, thr: -24, ratio: 3,   revSec: 2.6, revDecay: 2.2, revMax: 0.55 },
@@ -255,7 +259,7 @@
     preset: PRESETS[$('preset').value],
     reverb: $('reverb').value / 100,
     vocVol: $('vocVol').value / 100 * VOC_MAKEUP,
-    fx: $('fxOn').checked,
+    fx: $('fxOn').checked, compAmt: Number($('compAmt').value),
     tracks: (syncT(), tracks.map(t => ({ vocal: t.vocal, gain: t.vol * (trackOn(t) ? 1 : 0) }))),
     backVol: $('backVol').value / 100 * (backOn() ? 1 : 0),
     delay: $('delayMix').value / 100, delayBeat: Number($('delayBeat').value), beatSec: 60 / bpm(),
@@ -657,6 +661,8 @@
   const SLOTS = [
     { id: 'tone', ico: '🎙️', nm: '톤', opts: [['발라드', 'ballad'], ['팝', 'pop'], ['힙합', 'hiphop']], get: () => $('preset').value,
       set: v => { $('preset').value = v; $('preset').dispatchEvent(new Event('change')); } },
+    { id: 'cmp', ico: '🧲', nm: '다듬기', gauge: true, get: () => Number($('compAmt').value),
+      set: v => { $('compAmt').value = v; $('compAmt').dispatchEvent(new Event('input')); } },
     { id: 'ds', ico: '🌬️', nm: '치찰음', gauge: true, get: () => Number($('deess').value),
       set: v => { $('deess').value = v; $('deess').dispatchEvent(new Event('input')); } },
     { id: 'eq', ico: '🎚️', nm: '음색', gauge: true, min: -100, max: 100,
@@ -682,7 +688,7 @@
       const sl = SLOTS.find(x => x.id === chainSel), o = sl.opts[Number(b.dataset.i)]; sl.set(o[1]); refreshChain();
     };
   }
-  const DEFAULTS = { tone: 'ballad', ds: 0, eq: 0, echo: 0, verb: 50 };
+  const DEFAULTS = { tone: 'ballad', cmp: 50, ds: 0, eq: 0, echo: 0, verb: 50 };
   $('chainReset').addEventListener('click', () => { SLOTS.forEach(sl => sl.set(DEFAULTS[sl.id])); refreshChain(); status('효과를 처음 상태로 돌렸어요.'); });
   $('chainFx').addEventListener('click', () => { $('fxOn').checked = !$('fxOn').checked; $('fxOn').dispatchEvent(new Event('change')); refreshChain(); });
   function refreshChain() {
@@ -1021,7 +1027,7 @@
       const dsOut = c.createGain();
       const dsSh = c.createBiquadFilter(); dsSh.type = 'highshelf'; dsSh.frequency.value = 6500; dsSh.gain.value = -6 * o.deess;   // 치찰음 대역을 조금 더 깎아 줌
       const comp = c.createDynamicsCompressor();
-      comp.threshold.value = p.thr; comp.ratio.value = p.ratio; comp.knee.value = 12; comp.attack.value = 0.01; comp.release.value = 0.2;
+      comp.threshold.value = compThr(p, o.compAmt); comp.ratio.value = compRatio(p, o.compAmt); comp.knee.value = 12; comp.attack.value = 0.01; comp.release.value = 0.2;
       const vg = c.createGain(); vg.gain.value = o.vocVol;
       vbus.connect(hp).connect(pres).connect(air).connect(eqL).connect(eqM).connect(eqH);
       eqH.connect(dsLo).connect(dsOut); eqH.connect(dsHi).connect(dsC).connect(dsOut);
@@ -1449,7 +1455,7 @@
   });
 
   // 슬라이더 숫자 표시
-  [['reverb','revVal'],['vocVol','vocVal'],['backVol','backVal'],['offset','offVal'],['delayMix','dlyVal'],['deess','dsVal'],['eqL','eqLVal'],['eqM','eqMVal'],['eqH','eqHVal']].forEach(([i, v]) => {
+  [['reverb','revVal'],['vocVol','vocVal'],['backVol','backVal'],['offset','offVal'],['delayMix','dlyVal'],['compAmt','cmpVal'],['deess','dsVal'],['eqL','eqLVal'],['eqM','eqMVal'],['eqH','eqHVal']].forEach(([i, v]) => {
     $(i).addEventListener('input', () => { $(v).textContent = $(i).value; drawStudio(); applyLive(); });
   });
   $('preset').addEventListener('change', () => applyLive(true));
@@ -1495,7 +1501,7 @@
         }
         (g.tg || []).forEach((n, i) => { if (n && o.tracks[i]) set(n.gain, o.tracks[i].gain); });
         set(g.hp.frequency, p.hp); set(g.pres.gain, p.presence); set(g.air.gain, p.air);
-        set(g.comp.threshold, p.thr); set(g.comp.ratio, p.ratio);
+        set(g.comp.threshold, compThr(p, o.compAmt)); set(g.comp.ratio, compRatio(p, o.compAmt));
         if (g.impKey !== p.revSec + ':' + p.revDecay) { g.conv.buffer = makeImpulse(g.c, p.revSec, p.revDecay); g.impKey = p.revSec + ':' + p.revDecay; }
       }
       return;
