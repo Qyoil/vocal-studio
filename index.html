@@ -172,6 +172,20 @@
     </select>
     <label>리버브(울림) <span class="val" id="revVal">50</span></label>
     <input type="range" id="reverb" min="0" max="100" value="50">
+    <label>에코(메아리) <span class="val" id="dlyVal">0</span></label>
+    <input type="range" id="delayMix" min="0" max="100" value="0">
+    <div class="adv"><label>에코 간격</label>
+    <select id="delayBeat"><option value="1">1박 (느리게)</option><option value="0.75" selected>3/4박 (점 8분음표, 기본)</option><option value="0.5">1/2박 (빠르게)</option></select></div>
+    <label>치찰음 줄이기 <span class="val" id="dsVal">0</span></label>
+    <input type="range" id="deess" min="0" max="100" value="0">
+    <div class="adv">
+    <label>저음 <span class="val" id="eqLVal">0</span> dB</label>
+    <input type="range" id="eqL" min="-10" max="10" value="0" step="0.5">
+    <label>중음 <span class="val" id="eqMVal">0</span> dB</label>
+    <input type="range" id="eqM" min="-10" max="10" value="0" step="0.5">
+    <label>고음 <span class="val" id="eqHVal">0</span> dB</label>
+    <input type="range" id="eqH" min="-10" max="10" value="0" step="0.5">
+    </div>
     <label>보컬 볼륨 <span class="val" id="vocVal">100</span></label>
     <input type="range" id="vocVol" min="0" max="150" value="100">
     <label>반주 볼륨 <span class="val" id="backVal">100</span></label>
@@ -217,6 +231,8 @@
     vocVol: $('vocVol').value / 100 * VOC_MAKEUP,
     tracks: (syncT(), tracks.map(t => ({ vocal: t.vocal, gain: t.vol * (trackOn(t) ? 1 : 0) }))),
     backVol: $('backVol').value / 100 * (backOn() ? 1 : 0),
+    delay: $('delayMix').value / 100, delayBeat: Number($('delayBeat').value), beatSec: 60 / bpm(),
+    deess: $('deess').value / 100, eq: [Number($('eqL').value), Number($('eqM').value), Number($('eqH').value)],
     offsetMs: Number($('offset').value),
     loop: (loopOn && loopA != null && loopB - loopA >= 0.3) ? { start: loopA, end: loopB } : null,
   });
@@ -907,15 +923,32 @@
       const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = p.hp;
       const pres = c.createBiquadFilter(); pres.type = 'peaking'; pres.frequency.value = 3500; pres.Q.value = 1; pres.gain.value = p.presence;
       const air = c.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 10000; air.gain.value = p.air;
+      const eqL = c.createBiquadFilter(); eqL.type = 'lowshelf'; eqL.frequency.value = 150; eqL.gain.value = o.eq[0];
+      const eqM = c.createBiquadFilter(); eqM.type = 'peaking'; eqM.frequency.value = 1000; eqM.Q.value = 0.8; eqM.gain.value = o.eq[1];
+      const eqH = c.createBiquadFilter(); eqH.type = 'highshelf'; eqH.frequency.value = 6000; eqH.gain.value = o.eq[2];
+      // 디에서: 5.5kHz 위쪽(치찰음 대역)만 따로 눌러서 다시 합친다
+      const dsLo = c.createBiquadFilter(); dsLo.type = 'lowpass'; dsLo.frequency.value = 5500; dsLo.Q.value = 0.5;
+      const dsHi = c.createBiquadFilter(); dsHi.type = 'highpass'; dsHi.frequency.value = 5500; dsHi.Q.value = 0.5;
+      const dsC = c.createDynamicsCompressor(); dsC.knee.value = 6; dsC.attack.value = 0.003; dsC.release.value = 0.08;
+      dsC.threshold.value = -14 - 26 * o.deess; dsC.ratio.value = 1 + 11 * o.deess;
+      const dsOut = c.createGain();
       const comp = c.createDynamicsCompressor();
       comp.threshold.value = p.thr; comp.ratio.value = p.ratio; comp.knee.value = 12; comp.attack.value = 0.01; comp.release.value = 0.2;
       const vg = c.createGain(); vg.gain.value = o.vocVol;
-      vbus.connect(hp).connect(pres).connect(air).connect(comp).connect(vg).connect(master);
+      vbus.connect(hp).connect(pres).connect(air).connect(eqL).connect(eqM).connect(eqH);
+      eqH.connect(dsLo).connect(dsOut); eqH.connect(dsHi).connect(dsC).connect(dsOut);
+      dsOut.connect(comp).connect(vg).connect(master);
+      // 에코: 박자(BPM)에 맞춘 간격으로 반복, 반복할수록 어두워지며 사라짐
+      const dly = c.createDelay(2.5); dly.delayTime.value = Math.min(2.4, o.beatSec * o.delayBeat);
+      const fb = c.createGain(); fb.gain.value = 0.38;
+      const dlp = c.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = 3200;
+      const dg = c.createGain(); dg.gain.value = o.delay * 0.7 * o.vocVol;
+      comp.connect(dly); dly.connect(dlp); dlp.connect(fb); fb.connect(dly); dlp.connect(dg); dg.connect(master);
 
       const conv = c.createConvolver(); conv.buffer = makeImpulse(c, p.revSec, p.revDecay);
       const wet = c.createGain(); wet.gain.value = o.reverb * p.revMax * o.vocVol;
       comp.connect(conv).connect(wet).connect(master);
-      Object.assign(gr, { hp, pres, air, comp, vg, conv, wet, impKey: p.revSec + ':' + p.revDecay, c, tg: [] });   // 재생 중 값만 바꿀 수 있게 기억
+      Object.assign(gr, { hp, pres, air, comp, vg, conv, wet, eqL, eqM, eqH, dsC, dly, dg, impKey: p.revSec + ':' + p.revDecay, c, tg: [] });   // 재생 중 값만 바꿀 수 있게 기억
       const off = o.offsetMs / 1000;
       o.tracks.forEach((tk, ti) => {
         if (!tk.vocal) return;
@@ -940,7 +973,7 @@
   function mixDuration(o) {
     const b = backing ? backing.duration : 0;
     const v = Math.max(0, ...o.tracks.map(t => t.vocal ? t.vocal.duration + Math.max(0, o.offsetMs / 1000) : 0));
-    return Math.max(b, v) + 3;   // 리버브 꼬리 여유
+    return Math.max(b, v) + (o.delay > 0 ? 6 : 3);   // 리버브·에코 꼬리 여유
   }
 
   // ── 메트로놈 / 카운트인 (박자 소리)
@@ -1274,10 +1307,11 @@
   });
 
   // 슬라이더 숫자 표시
-  [['reverb','revVal'],['vocVol','vocVal'],['backVol','backVal'],['offset','offVal']].forEach(([i, v]) => {
+  [['reverb','revVal'],['vocVol','vocVal'],['backVol','backVal'],['offset','offVal'],['delayMix','dlyVal'],['deess','dsVal'],['eqL','eqLVal'],['eqM','eqMVal'],['eqH','eqHVal']].forEach(([i, v]) => {
     $(i).addEventListener('input', () => { $(v).textContent = $(i).value; drawStudio(); applyLive(); });
   });
   $('preset').addEventListener('change', () => applyLive(true));
+  $('delayBeat').addEventListener('change', () => applyLive(true));
   ['muteBack', 'soloBack'].forEach(id => $(id).addEventListener('click', () => applyLive(true)));
   // 보컬 트랙 머리(이름·M·S·✕·볼륨)
   $('vocHeads').addEventListener('click', e => {
@@ -1309,6 +1343,9 @@
       if (g.bg) set(g.bg.gain, o.backVol);
       if (g.vg) {
         set(g.vg.gain, o.vocVol); set(g.wet.gain, o.reverb * p.revMax * o.vocVol);
+        if (g.eqL) { set(g.eqL.gain, o.eq[0]); set(g.eqM.gain, o.eq[1]); set(g.eqH.gain, o.eq[2]); }
+        if (g.dsC) { set(g.dsC.threshold, -14 - 26 * o.deess); set(g.dsC.ratio, 1 + 11 * o.deess); }
+        if (g.dg) { set(g.dg.gain, o.delay * 0.7 * o.vocVol); set(g.dly.delayTime, Math.min(2.4, o.beatSec * o.delayBeat)); }
         (g.tg || []).forEach((n, i) => { if (n && o.tracks[i]) set(n.gain, o.tracks[i].gain); });
         set(g.hp.frequency, p.hp); set(g.pres.gain, p.presence); set(g.air.gain, p.air);
         set(g.comp.threshold, p.thr); set(g.comp.ratio, p.ratio);
