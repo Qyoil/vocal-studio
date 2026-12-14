@@ -59,6 +59,7 @@
   body:not(.easy) .easyonly { display:none !important; }
   #modeBtn { font-size:13px; padding:6px 12px; }
   .toprow { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
+  #easyHint:empty { display:none; }
   #easyHint { margin:0 0 8px; padding:10px 12px; border-radius:8px; background:#232833; border:1px solid #3a4150; font-size:15px; }
   .presetbtns { display:flex; gap:8px; margin:6px 0 4px; }
   .presetbtns button { flex:1; padding:12px 6px; font-size:15px; }
@@ -529,11 +530,11 @@
     const h = $('easyHint'); if (!h) return;
     const recording = liveActive || countTimer || (recorder && recorder.state === 'recording');
     h.innerHTML = recording ? '🎤 <b>녹음 중!</b> 끝나면 ■ 버튼을 눌러요. 반주가 끝나면 자동으로 멈춰요.'
-      : !backing ? '① <b>반주</b>부터 불러와요.'
+      : !backing ? ''
       : !clips.length ? '② <b>이어폰을 끼고</b> 아래 <b>● 녹음</b>을 누르고 노래하세요. (4박 카운트 뒤에 시작해요)'
       : '③ <b>▶ 재생</b>으로 들어 보세요. 마음에 들면 ④ 저장! 별로면 <b>● 녹음</b>을 다시 누르면 처음부터 새로 녹음해요.';
   }
-  function syncEasy() {
+  function syncEasy() {   // (안내문이 비어 있으면 #easyHint:empty 로 숨김)
     document.querySelectorAll('.presetbtns button').forEach(b => b.classList.toggle('on', b.dataset.p === $('preset').value));
     const o = Number($('offset').value); $('nudgeVal').textContent = o ? `(지금 ${o > 0 ? '+' : ''}${o}ms)` : '';
   }
