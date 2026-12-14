@@ -214,6 +214,7 @@
     <label>고음 <span class="val" id="eqHVal">0</span> dB</label>
     <input type="range" id="eqH" min="-10" max="10" value="0" step="0.5">
     </div>
+    <div class="row"><button id="autoMix" disabled title="반주와 목소리의 크기를 알아서 맞춰요">⚖ 자동 믹스</button><span style="color:var(--sub);font-size:12px">반주와 목소리 크기를 알아서 맞춰요</span></div>
     <label>보컬 볼륨 <span class="val" id="vocVal">100</span></label>
     <input type="range" id="vocVol" min="0" max="150" value="100">
     <label>반주 볼륨 <span class="val" id="backVal">100</span></label>
@@ -1262,7 +1263,7 @@
   function refreshButtons() {
     syncT(); const hasAny = !!(backing || tracks.some(t => t.vocal));
     $('playMixBtn').disabled = !hasAny;
-    $('dlBtn').disabled = !hasAny;
+    $('dlBtn').disabled = !hasAny; $('autoMix').disabled = !(backing && tracks.some(t => t.vocal));
     $('playRawBtn').disabled = !vocal;
   }
 
@@ -1603,6 +1604,42 @@
   });
   $('addTrackBtn').addEventListener('click', addTrack);
   // 반주 트랙 머리의 볼륨 = 아래 "반주 볼륨" 슬라이더와 같은 값
+
+  // ── 자동 믹스: 반주만·목소리만 따로 소리 크기를 재서, 목소리가 반주보다 살짝(+2.5dB) 앞에 오도록 두 볼륨을 맞춤
+  async function measureStem(o, secs) {
+    const rate = 22050, len = Math.max(1, Math.ceil(Math.min(mixDuration(o), secs) * rate)), off = new OfflineAudioContext(2, len, rate);
+    buildMix(off, off.destination, o, 0);
+    const b = await off.startRendering(), L = b.getChannelData(0), R = b.getChannelData(1), blk = 2205, pw = [];
+    let peak = 0;
+    for (let i = 0; i + blk <= len; i += blk) { let s = 0; for (let k = 0; k < blk; k++) { const m = (L[i + k] + R[i + k]) / 2; s += m * m; const a = Math.max(Math.abs(L[i + k]), Math.abs(R[i + k])); if (a > peak) peak = a; } pw.push(s / blk); }
+    const mx = Math.max(0, ...pw); if (mx <= 1e-9) return { db: null, peak };
+    const keep = pw.filter(v => v > mx * 1e-3);   // 거의 무음인 구간(−30dB 이하)은 빼고 평균
+    return { db: 10 * Math.log10(keep.reduce((a, c) => a + c, 0) / keep.length), peak };
+  }
+  $('autoMix').addEventListener('click', async () => {
+    const btn = $('autoMix'); btn.disabled = true;
+    try {
+      syncT(); if (!backing || !tracks.some(t => t.vocal)) { status('반주와 목소리가 둘 다 있어야 해요.'); return; }
+      await tuneReady();
+      status('⚖ 소리 크기를 재는 중…');
+      const setV = (id, v) => { const el = $(id); el.value = Math.round(Math.max(1, Math.min(150, v))); el.dispatchEvent(new Event('input')); };
+      if (Number($('vocVol').value) < 1) setV('vocVol', 100); if (Number($('backVol').value) < 1) setV('backVol', 100);
+            const DIFF = 2.5, GOAL = -17;      // 목소리가 반주보다 2.5dB 위, 합친 평균 크기 목표 −17dB
+      const x = 10 * Math.log10(Math.pow(10, GOAL / 10) / (Math.pow(10, DIFF / 10) + 1));
+      for (let pass = 0; pass < 2; pass++) {     // 압축기·리미터 때문에 한 번에 딱 안 맞아서 두 번 재서 보정
+        const cur = readOpts(); cur.loop = null;
+        const v = await measureStem({ ...cur, backVol: 0 }, 60), b = await measureStem({ ...cur, tracks: cur.tracks.map(t => ({ ...t, gain: 0 })) }, 60);
+        if (v.db === null || b.db === null) { status('소리가 너무 작거나 없어서 맞출 수 없어요. 음소거(M/S) 상태를 확인해 주세요.'); return; }
+        let nV = Number($('vocVol').value) * Math.pow(10, (x + DIFF - v.db) / 20), nB = Number($('backVol').value) * Math.pow(10, (x - b.db) / 20);
+        const big = Math.max(nV, nB); if (big > 150) { nV *= 150 / big; nB *= 150 / big; }
+        setV('vocVol', nV); setV('backVol', nB);
+      }
+      const fin = await measureStem({ ...readOpts(), loop: null }, 60);      // 합쳐서 소리가 찌그러질 만큼 크면 같이 줄임
+      if (fin.peak > 0.9) { const k = 0.9 / fin.peak; setV('vocVol', Number($('vocVol').value) * k); setV('backVol', Number($('backVol').value) * k); }
+      status(`⚖ 자동 믹스 완료: 보컬 ${$('vocVol').value}, 반주 ${$('backVol').value} (목소리가 반주보다 약 ${DIFF}dB 앞)`);
+    } catch (e) { console.error(e); status('자동 믹스 중 문제가 생겼어요: ' + e.message); }
+    btn.disabled = !(backing && tracks.some(t => t.vocal));
+  });
   $('backHeadVol').addEventListener('input', () => { $('backVol').value = $('backHeadVol').value; $('backVol').dispatchEvent(new Event('input')); });
   $('backVol').addEventListener('input', () => { $('backHeadVol').value = $('backVol').value; });
 
